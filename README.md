@@ -70,5 +70,6 @@ PTP 能力探测：
 - [开发文档](../开发文档-Windows四指手势能力层.md)
 - [M0 开发状态](docs/M0_STATUS.md)
 - [驱动 G0 验证](docs/DRIVER_G0.md)
+- [新对话交接文档](docs/HANDOFF.md)
 - [开发依赖记录](docs/DEVELOPMENT_DEPENDENCIES.md)
 

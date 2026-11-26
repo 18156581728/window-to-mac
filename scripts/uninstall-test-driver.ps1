@@ -1,5 +1,6 @@
 param(
     [string]$DeviceInstanceId = "HID\SYNA2BA6&COL02\5&3A453571&0&0001",
+    [string]$PackageDirectory = (Join-Path $PSScriptRoot "..\build\driver\x64\Release"),
     [switch]$DisableTestSigning
 )
 
@@ -29,11 +30,27 @@ if ($device) {
     & pnputil.exe /restart-device $DeviceInstanceId
 }
 
+$service = Get-Service -Name PtpGestureFilter -ErrorAction SilentlyContinue
+if ($service) {
+    & sc.exe delete PtpGestureFilter | Out-Null
+}
+
 if ($DisableTestSigning) {
     & bcdedit.exe /set testsigning off
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to disable test signing."
     }
+
+    $certificatePath = Join-Path ([IO.Path]::GetFullPath($PackageDirectory)) "PtpGestureFilter.cer"
+    if (Test-Path -LiteralPath $certificatePath) {
+        $thumbprint = (Get-PfxCertificate -FilePath $certificatePath).Thumbprint
+        foreach ($store in @("Root", "TrustedPublisher")) {
+            Get-ChildItem "Cert:\LocalMachine\$store" |
+                Where-Object Thumbprint -eq $thumbprint |
+                Remove-Item -Force
+        }
+    }
+
     Write-Host "Test signing disabled. Reboot to apply."
 }
 
