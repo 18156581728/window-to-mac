@@ -1,0 +1,372 @@
+#include "gesture/gesture_detector.hpp"
+#include "gesture/driver_protocol.hpp"
+#include "gesture/page_slide.hpp"
+#include "gesture/ptp/hid_descriptor.hpp"
+#include "gesture/ptp/report_decoder.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <exception>
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+class TestFailure final : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+#define CHECK(condition) \
+    do { \
+        if (!(condition)) { \
+            throw TestFailure(std::string("check failed: ") + #condition + \
+                " at " + __FILE__ + ":" + std::to_string(__LINE__)); \
+        } \
+    } while (false)
+
+void checkNear(double actual, double expected, double epsilon = 1e-9) {
+    if (std::abs(actual - expected) > epsilon) {
+        throw TestFailure(
+            "expected " + std::to_string(expected) + ", got " + std::to_string(actual));
+    }
+}
+
+class BitWriter {
+public:
+    void write(std::uint32_t value, std::uint32_t bitCount) {
+        for (std::uint32_t bit = 0; bit < bitCount; ++bit) {
+            if (bitIndex_ / 8 >= bytes_.size()) {
+                bytes_.push_back(0);
+            }
+            if ((value & (1U << bit)) != 0) {
+                bytes_[bitIndex_ / 8] |= static_cast<std::uint8_t>(1U << (bitIndex_ % 8));
+            }
+            ++bitIndex_;
+        }
+    }
+
+    [[nodiscard]] const std::vector<std::uint8_t>& bytes() const noexcept {
+        return bytes_;
+    }
+
+private:
+    std::vector<std::uint8_t> bytes_;
+    std::size_t bitIndex_{};
+};
+
+std::vector<std::uint8_t> buildFourContactDescriptor() {
+    return {
+        0x05, 0x0D,                   // Usage Page (Digitizers)
+        0x09, 0x05,                   // Usage (Touch Pad)
+        0xA1, 0x01,                   // Collection (Application)
+        0x85, 0x01,                   // Report ID (1)
+
+        0x75, 0x10,                   // Report Size (16)
+        0x95, 0x01,                   // Report Count (1)
+        0x27, 0xFF, 0xFF, 0x00, 0x00, // Logical Maximum (65535)
+        0x09, 0x56,                   // Usage (Scan Time)
+        0x81, 0x02,                   // Input (Data,Var,Abs)
+
+        0x75, 0x08,                   // Report Size (8)
+        0x95, 0x01,                   // Report Count (1)
+        0x25, 0x0F,                   // Logical Maximum (15)
+        0x09, 0x54,                   // Usage (Contact Count)
+        0x81, 0x02,                   // Input
+
+        0x75, 0x01,                   // Report Size (1)
+        0x95, 0x04,                   // Report Count (4)
+        0x25, 0x01,                   // Logical Maximum (1)
+        0x09, 0x42,                   // Usage (Tip Switch)
+        0x81, 0x02,                   // Input
+        0x09, 0x47,                   // Usage (Confidence)
+        0x81, 0x02,                   // Input
+
+        0x75, 0x08,                   // Report Size (8)
+        0x95, 0x04,                   // Report Count (4)
+        0x25, 0x0F,                   // Logical Maximum (15)
+        0x09, 0x51,                   // Usage (Contact Identifier)
+        0x81, 0x02,                   // Input
+
+        0x05, 0x01,                   // Usage Page (Generic Desktop)
+        0x75, 0x10,                   // Report Size (16)
+        0x95, 0x04,                   // Report Count (4)
+        0x26, 0xFF, 0x0F,             // Logical Maximum (4095)
+        0x09, 0x30,                   // Usage (X)
+        0x81, 0x02,                   // Input
+        0x09, 0x31,                   // Usage (Y)
+        0x81, 0x02,                   // Input
+
+        0xC0                          // End Collection
+    };
+}
+
+std::vector<std::uint8_t> buildFourContactReport() {
+    BitWriter writer;
+    writer.write(0x01, 8);   // Report ID
+    writer.write(500, 16);   // Scan time
+    writer.write(4, 8);      // Contact count
+    writer.write(0x0F, 4);   // Four tip switches.
+    writer.write(0x0F, 4);   // Four confidence bits.
+    writer.write(1, 8);
+    writer.write(2, 8);
+    writer.write(3, 8);
+    writer.write(4, 8);
+    writer.write(0, 16);
+    writer.write(1000, 16);
+    writer.write(2000, 16);
+    writer.write(3000, 16);
+    writer.write(0, 16);
+    writer.write(500, 16);
+    writer.write(1000, 16);
+    writer.write(1500, 16);
+    return writer.bytes();
+}
+
+gesture::ContactFrame makeFrame(
+    std::int64_t timestampNs,
+    double dxMm,
+    double dyMm,
+    std::uint8_t contactCount = 4) {
+
+    gesture::ContactFrame frame{};
+    frame.timestampNs = timestampNs;
+    frame.sequence = static_cast<std::uint32_t>(timestampNs / 1'000'000);
+    frame.panelWidthMm = 100.0;
+    frame.panelHeightMm = 70.0;
+    frame.reportedContactCount = contactCount;
+    frame.contactCount = contactCount;
+
+    constexpr double baseX[] = {0.20, 0.40, 0.60, 0.80, 0.50};
+    constexpr double baseY[] = {0.50, 0.50, 0.50, 0.50, 0.45};
+    for (std::uint8_t i = 0; i < contactCount; ++i) {
+        frame.contacts[i] = gesture::Contact{
+            static_cast<std::uint16_t>(i + 1),
+            baseX[i] + dxMm / frame.panelWidthMm,
+            baseY[i] + dyMm / frame.panelHeightMm,
+            true,
+            true};
+    }
+    return frame;
+}
+
+gesture::GestureDetector makeDetector() {
+    gesture::GestureConfig config{};
+    config.candidateWindowMs = 40.0;
+    config.stableFrameCount = 2;
+    config.axisLockMm = 2.0;
+    config.pageTravelMm = 60.0;
+    config.pageCommitRatio = 0.18;
+    config.overviewCommitRatio = 0.05;
+    config.flingMmPerSecond = 180.0;
+    gesture::GestureDetector detector(config);
+    detector.setNavigationContext(gesture::NavigationContext{3, 1});
+    return detector;
+}
+
+void testDescriptorAndReportDecode() {
+    const auto descriptorBytes = buildFourContactDescriptor();
+    const auto parsed = gesture::ptp::DescriptorParser::parse(descriptorBytes);
+    CHECK(parsed);
+    CHECK(parsed.descriptor->precisionTouchpad);
+    CHECK(parsed.descriptor->hasReportIds);
+    CHECK(parsed.descriptor->maxContacts >= 4);
+
+    gesture::ptp::ReportDecoder decoder(*parsed.descriptor);
+    const auto report = buildFourContactReport();
+    const auto decoded = decoder.decode(report, 1'000'000, 7);
+    CHECK(decoded);
+    CHECK(decoded.frame->contactCount == 4);
+    CHECK(gesture::activeContactCount(*decoded.frame) == 4);
+    CHECK(decoded.frame->contacts[0].id == 1);
+    CHECK(decoded.frame->contacts[3].id == 4);
+    checkNear(decoded.frame->contacts[0].x, 0.0);
+    checkNear(decoded.frame->contacts[2].x, 2000.0 / 4095.0);
+    checkNear(decoded.frame->contacts[1].y, 500.0 / 4095.0, 1e-12);
+}
+
+void testDriverProtocolLayout() {
+    using gesture::driver_protocol::FramePacket;
+    CHECK(gesture::driver_protocol::kProtocolVersion == 1);
+    CHECK(sizeof(gesture::driver_protocol::ContactSample) == 12);
+    CHECK(sizeof(FramePacket) == 100);
+    FramePacket packet{};
+    CHECK(packet.magic == gesture::driver_protocol::kProtocolMagic);
+    CHECK(packet.structureSize == sizeof(FramePacket));
+}
+
+void testRightSwipeSelectsPreviousPage() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    (void)detector.process(makeFrame(16'000'000, 12.0, 0.0));
+    const auto result = detector.process(makeFrame(24'000'000, 12.0, 0.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Completed);
+    CHECK(result.axis == gesture::GestureAxis::Horizontal);
+    CHECK(result.command == gesture::GestureCommand::PreviousPage);
+    checkNear(result.pageProgress, 0.20);
+}
+
+void testLeftSwipeSelectsNextPage() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    (void)detector.process(makeFrame(16'000'000, -12.0, 0.0));
+    const auto result = detector.process(makeFrame(24'000'000, -12.0, 0.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Completed);
+    CHECK(result.command == gesture::GestureCommand::NextPage);
+}
+
+void testUpSwipeOpensOverview() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    (void)detector.process(makeFrame(16'000'000, 0.0, -6.0));
+    const auto result = detector.process(makeFrame(24'000'000, 0.0, -6.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Completed);
+    CHECK(result.axis == gesture::GestureAxis::Vertical);
+    CHECK(result.command == gesture::GestureCommand::ShowOverview);
+}
+
+void testDownSwipeOpensAppExpose() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    (void)detector.process(makeFrame(16'000'000, 0.0, 6.0));
+    const auto result = detector.process(makeFrame(24'000'000, 0.0, 6.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Completed);
+    CHECK(result.command == gesture::GestureCommand::ShowAppExpose);
+}
+
+void testReverseCancelsPageCommit() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    (void)detector.process(makeFrame(16'000'000, 12.0, 0.0));
+    (void)detector.process(makeFrame(24'000'000, 0.0, 0.0));
+    const auto result = detector.process(makeFrame(32'000'000, 0.0, 0.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Cancelled);
+    CHECK(!result.command.has_value());
+}
+
+void testPageBoundaryDoesNotCommit() {
+    auto detector = makeDetector();
+    detector.setNavigationContext(gesture::NavigationContext{3, 0});
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    (void)detector.process(makeFrame(16'000'000, 12.0, 0.0));
+    const auto result = detector.process(makeFrame(24'000'000, 12.0, 0.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Cancelled);
+    CHECK(result.cancelReason == gesture::CancelReason::PageBoundary);
+    CHECK(!result.command.has_value());
+}
+
+void testSingleFourFingerFrameCancels() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    const auto result = detector.process(makeFrame(8'000'000, 0.0, 0.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Cancelled);
+    CHECK(result.cancelReason == gesture::CancelReason::NoDirection);
+}
+
+void testCandidateTimeoutCancels() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    const auto result = detector.process(makeFrame(50'000'000, 0.0, 0.0));
+    CHECK(result.phase == gesture::GesturePhase::Cancelled);
+    CHECK(result.cancelReason == gesture::CancelReason::CandidateTimeout);
+}
+
+void testReducingToThreeFingersKeepsSession() {
+    auto detector = makeDetector();
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    const auto tracking = detector.process(makeFrame(16'000'000, 12.0, 0.0, 3));
+    CHECK(tracking.phase == gesture::GesturePhase::Tracking);
+    const auto result = detector.process(makeFrame(24'000'000, 12.0, 0.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Completed);
+    CHECK(result.command == gesture::GestureCommand::PreviousPage);
+}
+
+void testFlingCommitsBeforePositionThreshold() {
+    gesture::GestureConfig config{};
+    config.axisLockMm = 2.0;
+    config.pageTravelMm = 60.0;
+    config.pageCommitRatio = 0.18;
+    config.flingMmPerSecond = 180.0;
+    gesture::GestureDetector detector(config);
+    detector.setNavigationContext(gesture::NavigationContext{3, 1});
+
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    (void)detector.process(makeFrame(16'000'000, -4.0, 0.0));
+    const auto result = detector.process(makeFrame(24'000'000, -4.0, 0.0, 0));
+    CHECK(result.phase == gesture::GesturePhase::Completed);
+    CHECK(result.command == gesture::GestureCommand::NextPage);
+}
+
+void testPageSlideIsOneToOneWithZeroGap() {
+    const gesture::Rect display{0.0, 0.0, 1920.0, 1080.0};
+    const auto layout = gesture::computePageSlide(display, 0.25, true, true);
+    checkNear(layout.current.x, 480.0);
+    checkNear(layout.current.width, 1920.0);
+    checkNear(layout.previous.x, -1440.0);
+    checkNear(layout.next.x, 2400.0);
+    checkNear(layout.current.x - layout.previous.x, display.width);
+    checkNear(layout.next.x - layout.current.x, display.width);
+    CHECK(!layout.rubberBanding);
+}
+
+void testPageSlideBoundaryRubberBand() {
+    const gesture::Rect display{0.0, 0.0, 1000.0, 700.0};
+    const auto layout = gesture::computePageSlide(display, 0.50, false, true);
+    CHECK(layout.rubberBanding);
+    checkNear(layout.effectiveProgress, 0.15);
+    checkNear(layout.current.x, 150.0);
+    checkNear(layout.current.width, 1000.0);
+}
+
+struct TestCase {
+    const char* name;
+    std::function<void()> body;
+};
+
+} // namespace
+
+int main() {
+    const std::vector<TestCase> tests{
+        {"descriptor and report decode", testDescriptorAndReportDecode},
+        {"driver protocol layout", testDriverProtocolLayout},
+        {"right swipe selects previous page", testRightSwipeSelectsPreviousPage},
+        {"left swipe selects next page", testLeftSwipeSelectsNextPage},
+        {"up swipe opens overview", testUpSwipeOpensOverview},
+        {"down swipe opens app expose", testDownSwipeOpensAppExpose},
+        {"reverse cancels page commit", testReverseCancelsPageCommit},
+        {"page boundary does not commit", testPageBoundaryDoesNotCommit},
+        {"single four-finger frame cancels", testSingleFourFingerFrameCancels},
+        {"candidate timeout cancels", testCandidateTimeoutCancels},
+        {"reducing to three fingers keeps session", testReducingToThreeFingersKeepsSession},
+        {"fling commits before position threshold", testFlingCommitsBeforePositionThreshold},
+        {"page slide is one-to-one with zero gap", testPageSlideIsOneToOneWithZeroGap},
+        {"page slide boundary rubber band", testPageSlideBoundaryRubberBand},
+    };
+
+    std::size_t passed = 0;
+    for (const auto& test : tests) {
+        try {
+            test.body();
+            ++passed;
+            std::cout << "[PASS] " << test.name << '\n';
+        } catch (const std::exception& error) {
+            std::cerr << "[FAIL] " << test.name << ": " << error.what() << '\n';
+        }
+    }
+
+    std::cout << passed << "/" << tests.size() << " tests passed\n";
+    return passed == tests.size() ? 0 : 1;
+}
+
