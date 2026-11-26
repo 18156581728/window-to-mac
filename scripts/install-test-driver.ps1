@@ -34,6 +34,11 @@ foreach ($store in @("Root", "TrustedPublisher")) {
 
 $installOutput = & pnputil.exe /add-driver $infPath /install 2>&1
 $installOutput | Write-Host
+if ($LASTEXITCODE -eq 3010) {
+    Write-Warning "Driver package was installed, but Windows requires a reboot before the filter can attach."
+    Write-Host "Reboot Windows, then run install-test-driver.ps1 again or run gesture_driver_probe.exe."
+    exit 3010
+}
 if ($LASTEXITCODE -ne 0) {
     throw "pnputil failed with exit code $LASTEXITCODE."
 }
