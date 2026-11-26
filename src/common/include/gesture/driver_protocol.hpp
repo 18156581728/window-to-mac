@@ -1,34 +1,59 @@
 #pragma once
 
+#ifdef _KERNEL_MODE
+#include <ntddk.h>
+#else
 #include <Windows.h>
 #include <winioctl.h>
-
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <type_traits>
+#endif
 
 namespace gesture::driver_protocol {
 
-constexpr std::uint32_t kProtocolMagic = 0x47505450; // "PTPG" in little endian.
-constexpr std::uint16_t kProtocolVersion = 1;
-constexpr std::size_t kMaxContacts = 5;
+#ifdef _KERNEL_MODE
+using PtpUInt8 = UINT8;
+using PtpUInt16 = UINT16;
+using PtpUInt32 = UINT32;
+using PtpUInt64 = UINT64;
+using PtpInt32 = INT32;
+using PtpSize = SIZE_T;
+#else
+using PtpUInt8 = std::uint8_t;
+using PtpUInt16 = std::uint16_t;
+using PtpUInt32 = std::uint32_t;
+using PtpUInt64 = std::uint64_t;
+using PtpInt32 = std::int32_t;
+using PtpSize = std::size_t;
+#endif
+
+constexpr PtpUInt32 kProtocolMagic = 0x47505450; // "PTPG" in little endian.
+constexpr PtpUInt16 kProtocolVersion = 1;
+constexpr int kMaxContacts = 5;
 constexpr ULONG kDeviceType = 0x8A31;
 
-constexpr DWORD IOCTL_PTPG_GET_CAPABILITIES =
+constexpr ULONG IOCTL_PTPG_GET_CAPABILITIES =
     CTL_CODE(kDeviceType, 0x800, METHOD_BUFFERED, FILE_ANY_ACCESS);
-constexpr DWORD IOCTL_PTPG_ARM =
+constexpr ULONG IOCTL_PTPG_ARM =
     CTL_CODE(kDeviceType, 0x801, METHOD_BUFFERED, FILE_ANY_ACCESS);
-constexpr DWORD IOCTL_PTPG_DISARM =
+constexpr ULONG IOCTL_PTPG_DISARM =
     CTL_CODE(kDeviceType, 0x802, METHOD_BUFFERED, FILE_ANY_ACCESS);
-constexpr DWORD IOCTL_PTPG_READ_FRAME =
+constexpr ULONG IOCTL_PTPG_READ_FRAME =
     CTL_CODE(kDeviceType, 0x803, METHOD_BUFFERED, FILE_ANY_ACCESS);
-constexpr DWORD IOCTL_PTPG_CANCEL_SESSION =
+constexpr ULONG IOCTL_PTPG_CANCEL_SESSION =
     CTL_CODE(kDeviceType, 0x804, METHOD_BUFFERED, FILE_ANY_ACCESS);
-constexpr DWORD IOCTL_PTPG_HEARTBEAT =
+constexpr ULONG IOCTL_PTPG_HEARTBEAT =
     CTL_CODE(kDeviceType, 0x805, METHOD_BUFFERED, FILE_ANY_ACCESS);
+constexpr ULONG IOCTL_PTPG_GET_DIAGNOSTICS =
+    CTL_CODE(kDeviceType, 0x806, METHOD_BUFFERED, FILE_ANY_ACCESS);
 
-enum class CapabilityFlags : std::uint32_t {
+inline constexpr GUID GUID_DEVINTERFACE_PTP_GESTURE = {
+    0x927A63E6,
+    0x8F8E,
+    0x4C63,
+    {0xA9, 0xD8, 0x71, 0xE2, 0x26, 0x44, 0x6D, 0x41}};
+
+enum class CapabilityFlags : PtpUInt32 {
     None = 0,
     PrecisionTouchpad = 1U << 0U,
     SupportsFourContacts = 1U << 1U,
@@ -39,16 +64,21 @@ enum class CapabilityFlags : std::uint32_t {
 
 constexpr CapabilityFlags operator|(CapabilityFlags left, CapabilityFlags right) noexcept {
     return static_cast<CapabilityFlags>(
-        static_cast<std::uint32_t>(left) | static_cast<std::uint32_t>(right));
+        static_cast<PtpUInt32>(left) | static_cast<PtpUInt32>(right));
 }
 
-enum class ContactFlags : std::uint8_t {
+enum class ContactFlags : PtpUInt8 {
     None = 0,
     Tip = 1U << 0U,
     Confidence = 1U << 1U
 };
 
-enum class SessionFlags : std::uint8_t {
+constexpr ContactFlags operator|(ContactFlags left, ContactFlags right) noexcept {
+    return static_cast<ContactFlags>(
+        static_cast<PtpUInt8>(left) | static_cast<PtpUInt8>(right));
+}
+
+enum class SessionFlags : PtpUInt8 {
     None = 0,
     Candidate = 1U << 0U,
     Owned = 1U << 1U,
@@ -59,78 +89,92 @@ enum class SessionFlags : std::uint8_t {
 #pragma pack(push, 1)
 
 struct DeviceCapabilities {
-    std::uint32_t magic{kProtocolMagic};
-    std::uint16_t version{kProtocolVersion};
-    std::uint16_t structureSize{sizeof(DeviceCapabilities)};
+    PtpUInt32 magic{kProtocolMagic};
+    PtpUInt16 version{kProtocolVersion};
+    PtpUInt16 structureSize{static_cast<PtpUInt16>(sizeof(DeviceCapabilities))};
     CapabilityFlags flags{CapabilityFlags::None};
-    std::uint8_t maxContacts{};
-    std::uint8_t reportId{};
-    std::uint16_t panelWidthMicrometres{};
-    std::uint16_t panelHeightMicrometres{};
-    std::uint32_t driverBuild{};
+    PtpUInt8 maxContacts{};
+    PtpUInt8 reportId{};
+    PtpUInt16 panelWidthMicrometres{};
+    PtpUInt16 panelHeightMicrometres{};
+    PtpUInt32 driverBuild{};
 };
 
 struct ArmRequest {
-    std::uint32_t magic{kProtocolMagic};
-    std::uint16_t version{kProtocolVersion};
-    std::uint16_t structureSize{sizeof(ArmRequest)};
-    std::uint64_t sessionId{};
-    std::uint64_t policyVersion{};
+    PtpUInt32 magic{kProtocolMagic};
+    PtpUInt16 version{kProtocolVersion};
+    PtpUInt16 structureSize{static_cast<PtpUInt16>(sizeof(ArmRequest))};
+    PtpUInt64 sessionId{};
+    PtpUInt64 policyVersion{};
 };
 
 struct DisarmRequest {
-    std::uint32_t magic{kProtocolMagic};
-    std::uint16_t version{kProtocolVersion};
-    std::uint16_t structureSize{sizeof(DisarmRequest)};
-    std::uint64_t sessionId{};
+    PtpUInt32 magic{kProtocolMagic};
+    PtpUInt16 version{kProtocolVersion};
+    PtpUInt16 structureSize{static_cast<PtpUInt16>(sizeof(DisarmRequest))};
+    PtpUInt64 sessionId{};
 };
 
 struct CancelSessionRequest {
-    std::uint32_t magic{kProtocolMagic};
-    std::uint16_t version{kProtocolVersion};
-    std::uint16_t structureSize{sizeof(CancelSessionRequest)};
-    std::uint64_t sessionId{};
-    std::uint32_t reason{};
+    PtpUInt32 magic{kProtocolMagic};
+    PtpUInt16 version{kProtocolVersion};
+    PtpUInt16 structureSize{static_cast<PtpUInt16>(sizeof(CancelSessionRequest))};
+    PtpUInt64 sessionId{};
+    PtpUInt32 reason{};
 };
 
 struct Heartbeat {
-    std::uint32_t magic{kProtocolMagic};
-    std::uint16_t version{kProtocolVersion};
-    std::uint16_t structureSize{sizeof(Heartbeat)};
-    std::uint64_t sessionId{};
-    std::uint64_t policyVersion{};
-    std::uint64_t qpcTimestamp{};
+    PtpUInt32 magic{kProtocolMagic};
+    PtpUInt16 version{kProtocolVersion};
+    PtpUInt16 structureSize{static_cast<PtpUInt16>(sizeof(Heartbeat))};
+    PtpUInt64 sessionId{};
+    PtpUInt64 policyVersion{};
+    PtpUInt64 qpcTimestamp{};
+};
+
+struct DriverDiagnostics {
+    PtpUInt32 magic{kProtocolMagic};
+    PtpUInt16 version{kProtocolVersion};
+    PtpUInt16 structureSize{static_cast<PtpUInt16>(sizeof(DriverDiagnostics))};
+    PtpUInt32 observedInputReports{};
+    PtpUInt32 lastInputReportBytes{};
+    PtpUInt32 lastInputStatus{};
+    PtpUInt32 fourFingerSessions{};
+    PtpUInt32 lastContactCount{};
+    PtpUInt64 armedSessionId{};
+    PtpUInt64 policyVersion{};
+    PtpUInt8 armed{};
+    PtpUInt8 reserved[7]{};
 };
 
 struct ContactSample {
-    std::int32_t xMicrometres{};
-    std::int32_t yMicrometres{};
-    std::uint16_t contactId{};
+    PtpInt32 xMicrometres{};
+    PtpInt32 yMicrometres{};
+    PtpUInt16 contactId{};
     ContactFlags flags{ContactFlags::None};
-    std::uint8_t reserved{};
+    PtpUInt8 reserved{};
 };
 
 struct FramePacket {
-    std::uint32_t magic{kProtocolMagic};
-    std::uint16_t version{kProtocolVersion};
-    std::uint16_t structureSize{sizeof(FramePacket)};
-    std::uint32_t sequence{};
-    std::uint32_t frameFlags{};
-    std::uint64_t qpcTimestamp{};
-    std::uint64_t scanTicks{};
+    PtpUInt32 magic{kProtocolMagic};
+    PtpUInt16 version{kProtocolVersion};
+    PtpUInt16 structureSize{static_cast<PtpUInt16>(sizeof(FramePacket))};
+    PtpUInt32 sequence{};
+    PtpUInt32 frameFlags{};
+    PtpUInt64 qpcTimestamp{};
+    PtpUInt64 scanTicks{};
     SessionFlags sessionFlags{SessionFlags::None};
-    std::uint8_t contactCount{};
-    std::uint8_t reportId{};
-    std::uint8_t reserved[5]{};
-    std::array<ContactSample, kMaxContacts> contacts{};
+    PtpUInt8 contactCount{};
+    PtpUInt8 reportId{};
+    PtpUInt8 reserved[5]{};
+    ContactSample contacts[kMaxContacts]{};
 };
 
 #pragma pack(pop)
 
-static_assert(std::is_standard_layout_v<FramePacket>);
-static_assert(std::is_trivially_copyable_v<FramePacket>);
 static_assert(sizeof(ContactSample) == 12);
 static_assert(sizeof(FramePacket) == 100);
+static_assert(sizeof(DriverDiagnostics) == 52);
 
 } // namespace gesture::driver_protocol
 

@@ -16,6 +16,7 @@ add_library(gesture_core STATIC
     src/common/page_slide.cpp
     src/ptp/hid_descriptor.cpp
     src/ptp/report_decoder.cpp
+    src/ptp/synaptics_report.cpp
 )
 
 target_include_directories(gesture_core
@@ -84,6 +85,36 @@ if(WIN32)
     )
     target_link_libraries(gesture_page_preview PRIVATE gesture_platform gesture_core)
     target_compile_features(gesture_page_preview PRIVATE cxx_std_20)
+
+    add_executable(gesture_driver_probe
+        tools/driver-probe/main.cpp
+    )
+    target_link_libraries(gesture_driver_probe PRIVATE gesture_core setupapi)
+    target_compile_features(gesture_driver_probe PRIVATE cxx_std_20)
+    target_compile_definitions(gesture_driver_probe PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
+
+    add_executable(gesture_ptp_descriptor_probe
+        tools/ptp-descriptor-probe/main.cpp
+    )
+    target_link_libraries(gesture_ptp_descriptor_probe PRIVATE
+        gesture_core
+        setupapi
+        hid
+    )
+    target_compile_features(gesture_ptp_descriptor_probe PRIVATE cxx_std_20)
+    target_compile_definitions(gesture_ptp_descriptor_probe PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
 endif()
 
 enable_testing()

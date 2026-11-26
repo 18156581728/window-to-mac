@@ -2,7 +2,7 @@
 
 本项目实现开发文档中的 Windows Precision Touchpad 四指手势能力层。
 
-当前阶段：M0 核心验证。
+当前阶段：M0 核心验证完成，M1 驱动原型等待真机测试签名。
 
 已实现：
 
@@ -12,15 +12,17 @@
 - 四指候选、稳定、方向锁定、反向和松手命令状态机；
 - 整屏 `PageSlide` 几何模型，固定 1:1 缩放和零页面间隙；
 - 基于公开 Win32/DWM API 的当前虚拟桌面窗口目录；
+- KMDF Precision Touchpad 下过滤驱动；
+- 四指会话检测、原生触点抑制和 FramePacket 待决读取接口；
+- 驱动心跳、Drain 和用户态 Probe；
 - 不依赖第三方测试框架的自动测试。
 
 尚未完成：
 
-- WDK/KMDF HID 过滤驱动；
 - Broker、Agent 和覆盖层；
 - 真机 PTP 报告采集与 G0 门禁验证。
 
-本机目前没有 Windows SDK/WDK，且当前用户不是管理员，因此 M0 先验证不依赖 Windows 驱动栈的核心算法。驱动构建需要管理员安装 Visual Studio Build Tools、Windows SDK 和 WDK。
+Visual Studio Build Tools、Windows SDK 26100 和 WDK 26100 已安装。驱动已经完成 InfVerif、目录生成和测试签名。
 
 ## 构建
 
@@ -40,6 +42,20 @@
 
 该工具输出鼠标所在显示器的窗口数量、App 身份、进程 ID 和边界，不输出窗口标题。
 
+PTP 能力探测：
+
+```powershell
+./build/dev/gesture_ptp_descriptor_probe.exe
+```
+
+驱动构建：
+
+```powershell
+./scripts/build-driver.ps1 -Configuration Debug
+```
+
+真机测试签名和安装流程见 [DRIVER_G0.md](docs/DRIVER_G0.md)。测试签名要求关闭 Secure Boot 并重启，脚本不会自动重启。
+
 整屏动画预览：
 
 ```powershell
@@ -53,5 +69,6 @@
 - [需求调研](../需求调研报告-macOS式三指手势.md)
 - [开发文档](../开发文档-Windows四指手势能力层.md)
 - [M0 开发状态](docs/M0_STATUS.md)
+- [驱动 G0 验证](docs/DRIVER_G0.md)
 - [开发依赖记录](docs/DEVELOPMENT_DEPENDENCIES.md)
 

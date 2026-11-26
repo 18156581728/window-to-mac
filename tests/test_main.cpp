@@ -3,7 +3,9 @@
 #include "gesture/page_slide.hpp"
 #include "gesture/ptp/hid_descriptor.hpp"
 #include "gesture/ptp/report_decoder.hpp"
+#include "gesture/ptp/synaptics_report.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -194,9 +196,49 @@ void testDriverProtocolLayout() {
     CHECK(gesture::driver_protocol::kProtocolVersion == 1);
     CHECK(sizeof(gesture::driver_protocol::ContactSample) == 12);
     CHECK(sizeof(FramePacket) == 100);
+    CHECK(sizeof(gesture::driver_protocol::DriverDiagnostics) == 52);
     FramePacket packet{};
     CHECK(packet.magic == gesture::driver_protocol::kProtocolMagic);
     CHECK(packet.structureSize == sizeof(FramePacket));
+}
+
+void testTargetSynapticsReportDecodeAndSuppression() {
+    std::array<std::uint8_t, 30> report{};
+    report[0] = 3;
+    for (std::uint8_t index = 0; index < 4; ++index) {
+        const auto offset = 1 + index * 5;
+        report[offset] = static_cast<std::uint8_t>(0x03U | ((index + 1) << 2U));
+        const auto x = static_cast<std::uint16_t>(100 + index * 200);
+        const auto y = static_cast<std::uint16_t>(50 + index * 100);
+        report[offset + 1] = static_cast<std::uint8_t>(x & 0xFF);
+        report[offset + 2] = static_cast<std::uint8_t>(x >> 8);
+        report[offset + 3] = static_cast<std::uint8_t>(y & 0xFF);
+        report[offset + 4] = static_cast<std::uint8_t>(y >> 8);
+    }
+    report[26] = 0x34;
+    report[27] = 0x12;
+    report[28] = 4;
+    report[29] = 1;
+
+    gesture::ptp::SynapticsFrame frame{};
+    CHECK(gesture::ptp::decodeSynapticsPtpReport(
+        report.data(),
+        report.size(),
+        frame));
+    CHECK(frame.reportedContactCount == 4);
+    CHECK(frame.activeContactCount == 4);
+    CHECK(frame.scanTime == 0x1234);
+    CHECK(frame.contacts[0].id == 1);
+    CHECK(frame.contacts[3].id == 4);
+    CHECK(frame.contacts[2].rawX == 500);
+    CHECK(frame.contacts[1].rawY == 150);
+
+    gesture::ptp::suppressSynapticsPtpContacts(report.data(), report.size());
+    CHECK(report[28] == 0);
+    for (std::uint8_t index = 0; index < 5; ++index) {
+        CHECK((report[1 + index * 5] & 0x01U) == 0);
+    }
+    CHECK((report[1] & 0x02U) != 0);
 }
 
 void testRightSwipeSelectsPreviousPage() {
@@ -341,6 +383,7 @@ int main() {
     const std::vector<TestCase> tests{
         {"descriptor and report decode", testDescriptorAndReportDecode},
         {"driver protocol layout", testDriverProtocolLayout},
+        {"target Synaptics report decode and suppression", testTargetSynapticsReportDecodeAndSuppression},
         {"right swipe selects previous page", testRightSwipeSelectsPreviousPage},
         {"left swipe selects next page", testLeftSwipeSelectsNextPage},
         {"up swipe opens overview", testUpSwipeOpensOverview},
