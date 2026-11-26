@@ -2,6 +2,7 @@
 
 #include "gesture/ptp/synaptics_report.hpp"
 
+#include <wdmsec.h>
 #include <usb.h>
 
 #ifdef ALLOC_PRAGMA
@@ -231,12 +232,16 @@ extern "C" NTSTATUS DriverEntry(
     WDF_DRIVER_CONFIG config;
     WDF_DRIVER_CONFIG_INIT(&config, PtpGestureEvtDeviceAdd);
 
+    WDF_OBJECT_ATTRIBUTES attributes;
+    WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attributes, PTPG_DRIVER_CONTEXT);
+
+    WDFDRIVER driver = nullptr;
     const auto status = WdfDriverCreate(
         driverObject,
         registryPath,
-        WDF_NO_OBJECT_ATTRIBUTES,
+        &attributes,
         &config,
-        WDF_NO_HANDLE);
+        &driver);
     if (!NT_SUCCESS(status)) {
         KdPrint(("PtpGestureFilter: WdfDriverCreate failed 0x%08X\n", status));
     }
@@ -285,31 +290,75 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
     context->LastHeartbeatQpc =
         KeQueryPerformanceCounter(&context->QpcFrequency).QuadPart;
 
-    status = WdfDeviceCreateDeviceInterface(
-        device,
-        &gesture::driver_protocol::GUID_DEVINTERFACE_PTP_GESTURE,
-        nullptr);
-    if (!NT_SUCCESS(status)) {
-        KdPrint(("PtpGestureFilter: CreateDeviceInterface failed 0x%08X\n", status));
-        return status;
-    }
+    auto* driverContext = PtpGestureGetDriverContext(WdfDeviceGetDriver(device));
+    driverContext->FilterContext = context;
 
-    WDF_IO_QUEUE_CONFIG queueConfig;
+    WDF_IO_QUEUE_CONFIG filterQueueConfig;
     WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(
-        &queueConfig,
+        &filterQueueConfig,
         WdfIoQueueDispatchParallel);
-    queueConfig.EvtIoDeviceControl = PtpGestureEvtIoDeviceControl;
-    queueConfig.EvtIoInternalDeviceControl = PtpGestureEvtIoInternalDeviceControl;
-    queueConfig.EvtIoDefault = PtpGestureEvtIoDefault;
+    filterQueueConfig.EvtIoInternalDeviceControl = PtpGestureEvtIoInternalDeviceControl;
 
     status = WdfIoQueueCreate(
         device,
-        &queueConfig,
+        &filterQueueConfig,
         WDF_NO_OBJECT_ATTRIBUTES,
         WDF_NO_HANDLE);
     if (!NT_SUCCESS(status)) {
         KdPrint(("PtpGestureFilter: WdfIoQueueCreate failed 0x%08X\n", status));
         return status;
+    }
+
+    if (!driverContext->ControlDevice) {
+        DECLARE_CONST_UNICODE_STRING(
+            controlSddl,
+            L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;AU)");
+        auto controlInit = WdfControlDeviceInitAllocate(
+            WdfDeviceGetDriver(device),
+            &controlSddl);
+        if (!controlInit) {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+
+        WdfDeviceInitSetDeviceType(controlInit, FILE_DEVICE_UNKNOWN);
+        WdfDeviceInitSetCharacteristics(
+            controlInit,
+            FILE_DEVICE_SECURE_OPEN,
+            FALSE);
+        WdfDeviceInitSetIoType(controlInit, WdfDeviceIoBuffered);
+
+        status = WdfDeviceCreate(
+            &controlInit,
+            WDF_NO_OBJECT_ATTRIBUTES,
+            &driverContext->ControlDevice);
+        if (!NT_SUCCESS(status)) {
+            KdPrint(("PtpGestureFilter: Control WdfDeviceCreate failed 0x%08X\n", status));
+            return status;
+        }
+
+        status = WdfDeviceCreateDeviceInterface(
+            driverContext->ControlDevice,
+            &gesture::driver_protocol::GUID_DEVINTERFACE_PTP_GESTURE,
+            nullptr);
+        if (!NT_SUCCESS(status)) {
+            KdPrint(("PtpGestureFilter: CreateDeviceInterface failed 0x%08X\n", status));
+            return status;
+        }
+
+        WDF_IO_QUEUE_CONFIG controlQueueConfig;
+        WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(
+            &controlQueueConfig,
+            WdfIoQueueDispatchParallel);
+        controlQueueConfig.EvtIoDeviceControl = PtpGestureEvtIoDeviceControl;
+        status = WdfIoQueueCreate(
+            driverContext->ControlDevice,
+            &controlQueueConfig,
+            WDF_NO_OBJECT_ATTRIBUTES,
+            WDF_NO_HANDLE);
+        if (!NT_SUCCESS(status)) {
+            KdPrint(("PtpGestureFilter: Control WdfIoQueueCreate failed 0x%08X\n", status));
+            return status;
+        }
     }
 
     WDF_TIMER_CONFIG timerConfig;
@@ -336,8 +385,10 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
 }
 
 extern "C" VOID PtpGestureEvtCleanup(WDFOBJECT object) {
-    auto* context = PtpGestureGetDeviceContext(
-        static_cast<WDFDEVICE>(object));
+    const auto device = static_cast<WDFDEVICE>(object);
+    auto* context = PtpGestureGetDeviceContext(device);
+    auto* driverContext = PtpGestureGetDriverContext(WdfDeviceGetDriver(device));
+    driverContext->FilterContext = nullptr;
 
     KIRQL oldIrql;
     KeAcquireSpinLock(&context->FrameLock, &oldIrql);
@@ -388,7 +439,13 @@ extern "C" VOID PtpGestureEvtIoInternalDeviceControl(
 
     UNREFERENCED_PARAMETER(outputBufferLength);
     UNREFERENCED_PARAMETER(inputBufferLength);
-    auto* context = PtpGestureGetDeviceContext(WdfIoQueueGetDevice(queue));
+    auto* driverContext = PtpGestureGetDriverContext(
+        WdfDeviceGetDriver(WdfIoQueueGetDevice(queue)));
+    auto* context = driverContext->FilterContext;
+    if (!context) {
+        WdfRequestComplete(request, STATUS_DEVICE_NOT_READY);
+        return;
+    }
     KIRQL oldIrql;
     KeAcquireSpinLock(&context->FrameLock, &oldIrql);
     ++context->ObservedInternalControls;
@@ -471,7 +528,13 @@ extern "C" VOID PtpGestureEvtIoDeviceControl(
     size_t inputBufferLength,
     ULONG ioControlCode) {
 
-    auto* context = PtpGestureGetDeviceContext(WdfIoQueueGetDevice(queue));
+    auto* driverContext = PtpGestureGetDriverContext(
+        WdfDeviceGetDriver(WdfIoQueueGetDevice(queue)));
+    auto* context = driverContext->FilterContext;
+    if (!context) {
+        WdfRequestComplete(request, STATUS_DEVICE_NOT_READY);
+        return;
+    }
     size_t information = 0;
 
     switch (ioControlCode) {
