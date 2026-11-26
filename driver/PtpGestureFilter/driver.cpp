@@ -16,6 +16,44 @@ constexpr ULONG kPanelWidthMicrometres = 117000;
 constexpr ULONG kPanelHeightMicrometres = 72000;
 constexpr LONGLONG kHeartbeatTimeout100ns = 10'000'000;
 
+#ifdef PTPG_MINIMAL_DRIVER
+void RecordMinimalStage(ULONG stage, NTSTATUS status) noexcept {
+    UNICODE_STRING keyName =
+        RTL_CONSTANT_STRING(L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\PtpGestureFilter");
+    OBJECT_ATTRIBUTES attributes;
+    InitializeObjectAttributes(
+        &attributes,
+        &keyName,
+        OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE,
+        nullptr,
+        nullptr);
+
+    HANDLE key = nullptr;
+    if (!NT_SUCCESS(ZwOpenKey(&key, KEY_SET_VALUE, &attributes))) {
+        return;
+    }
+
+    UNICODE_STRING stageName = RTL_CONSTANT_STRING(L"MinimalAddStage");
+    UNICODE_STRING statusName = RTL_CONSTANT_STRING(L"MinimalAddStatus");
+    const auto statusValue = static_cast<ULONG>(status);
+    ZwSetValueKey(
+        key,
+        &stageName,
+        0,
+        REG_DWORD,
+        const_cast<ULONG*>(&stage),
+        sizeof(stage));
+    ZwSetValueKey(
+        key,
+        &statusName,
+        0,
+        REG_DWORD,
+        const_cast<ULONG*>(&statusValue),
+        sizeof(statusValue));
+    ZwClose(key);
+}
+#endif
+
 bool IsValidHeader(
     gesture::driver_protocol::PtpUInt32 magic,
     gesture::driver_protocol::PtpUInt16 version,
@@ -212,7 +250,15 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
     UNREFERENCED_PARAMETER(driver);
     PAGED_CODE();
 
+#ifdef PTPG_MINIMAL_DRIVER
+    RecordMinimalStage(1, STATUS_SUCCESS);
+#endif
+
     WdfFdoInitSetFilter(deviceInit);
+
+#ifdef PTPG_MINIMAL_DRIVER
+    RecordMinimalStage(2, STATUS_SUCCESS);
+#endif
 
     WDF_OBJECT_ATTRIBUTES attributes;
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attributes, PTPG_DEVICE_CONTEXT);
@@ -220,11 +266,17 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
 
     WDFDEVICE device = nullptr;
     auto status = WdfDeviceCreate(&deviceInit, &attributes, &device);
+#ifdef PTPG_MINIMAL_DRIVER
+    RecordMinimalStage(3, status);
+#endif
     if (!NT_SUCCESS(status)) {
         KdPrint(("PtpGestureFilter: WdfDeviceCreate failed 0x%08X\n", status));
         return status;
     }
 
+#ifdef PTPG_MINIMAL_DRIVER
+    return STATUS_SUCCESS;
+#else
     auto* context = PtpGestureGetDeviceContext(device);
     context->Device = device;
     context->LastHeartbeat.QuadPart = 0;
@@ -280,6 +332,7 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
 
     KdPrint(("PtpGestureFilter: attached in pass-through mode\n"));
     return STATUS_SUCCESS;
+#endif
 }
 
 extern "C" VOID PtpGestureEvtCleanup(WDFOBJECT object) {
@@ -335,9 +388,13 @@ extern "C" VOID PtpGestureEvtIoInternalDeviceControl(
 
     UNREFERENCED_PARAMETER(outputBufferLength);
     UNREFERENCED_PARAMETER(inputBufferLength);
-    UNREFERENCED_PARAMETER(ioControlCode);
-
     auto* context = PtpGestureGetDeviceContext(WdfIoQueueGetDevice(queue));
+    KIRQL oldIrql;
+    KeAcquireSpinLock(&context->FrameLock, &oldIrql);
+    ++context->ObservedInternalControls;
+    context->LastInternalIoControl = ioControlCode;
+    KeReleaseSpinLock(&context->FrameLock, oldIrql);
+
     WdfRequestFormatRequestUsingCurrentType(request);
     WdfRequestSetCompletionRoutine(
         request,
@@ -360,6 +417,10 @@ extern "C" VOID PtpGestureInternalCompletion(
     UNREFERENCED_PARAMETER(target);
 
     auto* context = static_cast<PPTPG_DEVICE_CONTEXT>(completionContext);
+    KIRQL oldIrql;
+    KeAcquireSpinLock(&context->FrameLock, &oldIrql);
+    context->LastInputStatus = completionParams->IoStatus.Status;
+    KeReleaseSpinLock(&context->FrameLock, oldIrql);
 
     const auto irp = WdfRequestWdmGetIrp(request);
     if (irp) {
@@ -368,10 +429,9 @@ extern "C" VOID PtpGestureInternalCompletion(
         if (urb &&
             urb->UrbHeader.Function == URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER &&
             NT_SUCCESS(completionParams->IoStatus.Status)) {
-            KIRQL oldIrql;
             KeAcquireSpinLock(&context->FrameLock, &oldIrql);
             ++context->ObservedInputReports;
-            context->LastInputStatus = completionParams->IoStatus.Status;
+            ++context->ObservedBulkTransfers;
             context->LastInputReportBytes =
                 urb->UrbBulkOrInterruptTransfer.TransferBufferLength;
             KeReleaseSpinLock(&context->FrameLock, oldIrql);
@@ -381,16 +441,24 @@ extern "C" VOID PtpGestureInternalCompletion(
                 static_cast<UCHAR*>(urb->UrbBulkOrInterruptTransfer.TransferBuffer),
                 urb->UrbBulkOrInterruptTransfer.TransferBufferLength);
         } else {
-            KIRQL oldIrql;
-            KeAcquireSpinLock(&context->FrameLock, &oldIrql);
-            context->LastInputStatus = completionParams->IoStatus.Status;
-            KeReleaseSpinLock(&context->FrameLock, oldIrql);
+            void* output = nullptr;
+            size_t outputLength = 0;
+            const auto retrieveStatus = WdfRequestRetrieveOutputBuffer(
+                request,
+                2,
+                &output,
+                &outputLength);
+            if (NT_SUCCESS(retrieveStatus) && output) {
+                KeAcquireSpinLock(&context->FrameLock, &oldIrql);
+                context->LastInputReportBytes = static_cast<ULONG>(outputLength);
+                KeReleaseSpinLock(&context->FrameLock, oldIrql);
+
+                ProcessPtpReport(
+                    context,
+                    static_cast<UCHAR*>(output),
+                    static_cast<ULONG>(outputLength));
+            }
         }
-    } else {
-        KIRQL oldIrql;
-        KeAcquireSpinLock(&context->FrameLock, &oldIrql);
-        context->LastInputStatus = completionParams->IoStatus.Status;
-        KeReleaseSpinLock(&context->FrameLock, oldIrql);
     }
 
     WdfRequestComplete(request, completionParams->IoStatus.Status);
@@ -592,6 +660,9 @@ extern "C" VOID PtpGestureEvtIoDeviceControl(
             static_cast<gesture::driver_protocol::PtpUInt32>(context->LastInputStatus);
         diagnostics.fourFingerSessions = context->FourFingerSessions;
         diagnostics.lastContactCount = context->LastContactCount;
+        diagnostics.observedInternalControls = context->ObservedInternalControls;
+        diagnostics.observedBulkTransfers = context->ObservedBulkTransfers;
+        diagnostics.lastInternalIoControl = context->LastInternalIoControl;
         diagnostics.armedSessionId = context->SessionId;
         diagnostics.policyVersion = context->PolicyVersion;
         diagnostics.armed = context->Armed ? 1 : 0;

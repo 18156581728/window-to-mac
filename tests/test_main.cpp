@@ -196,7 +196,7 @@ void testDriverProtocolLayout() {
     CHECK(gesture::driver_protocol::kProtocolVersion == 1);
     CHECK(sizeof(gesture::driver_protocol::ContactSample) == 12);
     CHECK(sizeof(FramePacket) == 100);
-    CHECK(sizeof(gesture::driver_protocol::DriverDiagnostics) == 52);
+    CHECK(sizeof(gesture::driver_protocol::DriverDiagnostics) == 64);
     FramePacket packet{};
     CHECK(packet.magic == gesture::driver_protocol::kProtocolMagic);
     CHECK(packet.structureSize == sizeof(FramePacket));

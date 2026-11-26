@@ -1,13 +1,13 @@
 ; Windows Precision Touchpad lower filter for four-finger gesture capture.
-;
-; This INF is intentionally device-wide only for HID_DEVICE_UP:000D_U:0005.
+; This is an extension INF so Windows input.inf remains the function driver.
 
 [Version]
 Signature = "$Windows NT$"
-Class = HIDClass
-ClassGUID = {745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
+Class = Extension
+ClassGUID = {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
 Provider = %ProviderName%
-DriverVer = 11/27/2026,0.1.0.0
+ExtensionId = {3F72C2D5-09E4-41ED-8E52-CF029B127626}
+DriverVer = 11/26/2026,0.4.0.0
 CatalogFile = PtpGestureFilter.cat
 PnpLockdown = 1
 
@@ -15,30 +15,24 @@ PnpLockdown = 1
 DefaultDestDir = 12
 
 [Manufacturer]
-%ManufacturerName% = PtpGestureManufacturer,NT$ARCH$
+%ManufacturerName% = PtpGestureManufacturer,NT$ARCH$.10.0...19041
 
-[PtpGestureManufacturer.NT$ARCH$]
+[PtpGestureManufacturer.NT$ARCH$.10.0...19041]
 %DeviceDescription% = PtpGestureFilter_Install, HID\VEN_SYNA&DEV_2BA6&Col02
 
 [PtpGestureFilter_Install.NT]
-Include = input.inf
-Needs = HID_Inst.NT
 CopyFiles = PtpGestureFilter_CopyFiles
 
-[PtpGestureFilter_Install.NT.HW]
-Include = input.inf
-Needs = HID_Inst.NT.HW
-AddReg = PtpGestureFilter_Hardware
+[PtpGestureFilter_Install.NT.Filters]
+AddFilter = PtpGestureFilter,,PtpGestureFilter_Filter
 
 [PtpGestureFilter_CopyFiles]
 PtpGestureFilter.sys
 
-[PtpGestureFilter_Hardware]
-HKR,,"LowerFilters",0x00010000,"PtpGestureFilter"
+[PtpGestureFilter_Filter]
+FilterPosition = Lower
 
 [PtpGestureFilter_Install.NT.Services]
-Include = input.inf
-Needs = HID_Inst.NT.Services
 AddService = PtpGestureFilter,,PtpGestureFilter_Service
 
 [PtpGestureFilter_Service]

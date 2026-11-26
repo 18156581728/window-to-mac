@@ -23,6 +23,9 @@ typedef struct _PTPG_DEVICE_CONTEXT {
     ULONG ObservedInputReports;
     ULONG LastInputReportBytes;
     ULONG FourFingerSessions;
+    ULONG ObservedInternalControls;
+    ULONG ObservedBulkTransfers;
+    ULONG LastInternalIoControl;
     UCHAR LastContactCount;
     NTSTATUS LastInputStatus;
 } PTPG_DEVICE_CONTEXT, *PPTPG_DEVICE_CONTEXT;

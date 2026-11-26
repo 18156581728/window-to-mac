@@ -141,6 +141,9 @@ struct DriverDiagnostics {
     PtpUInt32 lastInputStatus{};
     PtpUInt32 fourFingerSessions{};
     PtpUInt32 lastContactCount{};
+    PtpUInt32 observedInternalControls{};
+    PtpUInt32 observedBulkTransfers{};
+    PtpUInt32 lastInternalIoControl{};
     PtpUInt64 armedSessionId{};
     PtpUInt64 policyVersion{};
     PtpUInt8 armed{};
@@ -174,7 +177,7 @@ struct FramePacket {
 
 static_assert(sizeof(ContactSample) == 12);
 static_assert(sizeof(FramePacket) == 100);
-static_assert(sizeof(DriverDiagnostics) == 52);
+static_assert(sizeof(DriverDiagnostics) == 64);
 
 } // namespace gesture::driver_protocol
 

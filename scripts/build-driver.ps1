@@ -1,6 +1,7 @@
 param(
     [ValidateSet("Debug", "Release")]
-    [string]$Configuration = "Debug"
+    [string]$Configuration = "Debug",
+    [switch]$Minimal
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,7 +24,18 @@ if (-not (Test-Path -LiteralPath (Join-Path $windowsKitsRoot "Include\wdf\kmdf\1
     throw "WDK 10.0.26100 is not installed."
 }
 
-& $msbuild $solution /m /t:Rebuild /p:Configuration=$Configuration /p:Platform=x64 /v:minimal
+$msbuildArguments = @(
+    $solution,
+    "/m",
+    "/t:Rebuild",
+    "/p:Configuration=$Configuration",
+    "/p:Platform=x64",
+    "/v:minimal"
+)
+if ($Minimal) {
+    $msbuildArguments += "/p:PtpGestureMinimal=true"
+}
+& $msbuild @msbuildArguments
 if ($LASTEXITCODE -ne 0) {
     throw "Driver build failed with exit code $LASTEXITCODE."
 }

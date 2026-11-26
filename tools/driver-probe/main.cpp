@@ -172,6 +172,10 @@ int main(int argc, char** argv) {
             << std::dec
             << " fourFingerSessions=" << diagnostics.fourFingerSessions
             << " lastContacts=" << diagnostics.lastContactCount
+            << " internalControls=" << diagnostics.observedInternalControls
+            << " bulkTransfers=" << diagnostics.observedBulkTransfers
+            << " lastIoctl=0x" << std::hex
+            << diagnostics.lastInternalIoControl << std::dec
             << " armed=" << static_cast<unsigned>(diagnostics.armed) << '\n';
 
         if (argc > 1 && std::string_view(argv[1]) == "--observe") {
@@ -182,7 +186,18 @@ int main(int argc, char** argv) {
                 device.get(),
                 gesture::driver_protocol::IOCTL_PTPG_ARM,
                 arm);
-            std::cout << "armed; perform a four-finger touch or swipe now...\n";
+            UniqueHandle heartbeatDevice(CreateFileW(
+                path->c_str(),
+                GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                nullptr));
+            if (heartbeatDevice.get() == INVALID_HANDLE_VALUE) {
+                throw std::runtime_error("cannot open heartbeat handle");
+            }
+            std::cout << "armed; perform a four-finger touch or swipe now...\n" << std::flush;
 
             std::atomic<bool> stop{false};
             std::thread heartbeat([&] {
@@ -192,7 +207,7 @@ int main(int argc, char** argv) {
                     beat.policyVersion = arm.policyVersion;
                     DWORD returned = 0;
                     DeviceIoControl(
-                        device.get(),
+                        heartbeatDevice.get(),
                         gesture::driver_protocol::IOCTL_PTPG_HEARTBEAT,
                         &beat,
                         sizeof(beat),
