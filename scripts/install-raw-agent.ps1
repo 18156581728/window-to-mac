@@ -1,9 +1,20 @@
+﻿param(
+    [string]$SourceExe,
+    [switch]$OpenSettings,
+    [switch]$ShowInstallMessage
+)
+
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$sourceExe = Join-Path $projectRoot "build\dev\gesture_agent.exe"
+if ([string]::IsNullOrWhiteSpace($SourceExe)) {
+    $sourceExe = Join-Path $projectRoot "build\dev\gesture_agent.exe"
+}
+else {
+    $sourceExe = [IO.Path]::GetFullPath($SourceExe)
+}
 if (-not (Test-Path -LiteralPath $sourceExe)) {
-    throw "Agent binary not found. Run .\scripts\build.ps1 -Configuration Release first."
+    throw "Agent binary not found at $sourceExe. Run .\scripts\build.ps1 -Configuration Release first."
 }
 
 $targetDir = Join-Path $env:LOCALAPPDATA "PtpGestureAgent"
@@ -12,6 +23,7 @@ $logPath = Join-Path $targetDir "agent.log"
 $startupFolder = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup"
 $legacyStartupShortcut = Join-Path $startupFolder "PTP Gesture Agent.lnk"
 $settingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PTP 四指手势.lnk"
+$uninstallShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\卸载 PTP 四指手势.lnk"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 
 Get-Process -Name gesture_agent,gesture_raw_input_agent -ErrorAction SilentlyContinue |
@@ -19,6 +31,30 @@ Get-Process -Name gesture_agent,gesture_raw_input_agent -ErrorAction SilentlyCon
 
 New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 Copy-Item -LiteralPath $sourceExe -Destination $targetExe -Force
+
+$uninstallerSources = @(
+    @{
+        Source = (Join-Path $PSScriptRoot "uninstall.ps1")
+        Target = (Join-Path $targetDir "uninstall.ps1")
+    },
+    @{
+        Source = (Join-Path $PSScriptRoot "uninstall.cmd")
+        Target = (Join-Path $targetDir "uninstall.cmd")
+    },
+    @{
+        Source = (Join-Path (Split-Path -Parent $PSScriptRoot) "packaging\uninstall.ps1")
+        Target = (Join-Path $targetDir "uninstall.ps1")
+    },
+    @{
+        Source = (Join-Path (Split-Path -Parent $PSScriptRoot) "packaging\uninstall.cmd")
+        Target = (Join-Path $targetDir "uninstall.cmd")
+    }
+)
+foreach ($uninstaller in $uninstallerSources) {
+    if (Test-Path -LiteralPath $uninstaller.Source) {
+        Copy-Item -LiteralPath $uninstaller.Source -Destination $uninstaller.Target -Force
+    }
+}
 
 $legacyFiles = @(
     (Join-Path $targetDir "gesture_raw_input_agent.exe"),
@@ -41,6 +77,18 @@ $shortcut.WorkingDirectory = $targetDir
 $shortcut.IconLocation = "$targetExe,0"
 $shortcut.Description = "四指手势设置"
 $shortcut.Save()
+
+if (Test-Path -LiteralPath (Join-Path $targetDir "uninstall.cmd")) {
+    if (Test-Path -LiteralPath $uninstallShortcut) {
+        Remove-Item -LiteralPath $uninstallShortcut -Force
+    }
+    $uninstall = $shell.CreateShortcut($uninstallShortcut)
+    $uninstall.TargetPath = Join-Path $targetDir "uninstall.cmd"
+    $uninstall.WorkingDirectory = $targetDir
+    $uninstall.IconLocation = "$targetExe,0"
+    $uninstall.Description = "卸载 PTP 四指手势"
+    $uninstall.Save()
+}
 
 $iconCacheTool = Join-Path $env:SystemRoot "System32\ie4uinit.exe"
 if (Test-Path -LiteralPath $iconCacheTool) {
@@ -66,7 +114,10 @@ if (Test-Path -LiteralPath $legacyStartupShortcut) {
     Remove-Item -LiteralPath $legacyStartupShortcut -Force
 }
 
-Start-Process -FilePath $targetExe -ArgumentList "--background --log `"$logPath`""
+Start-Process `
+    -FilePath $targetExe `
+    -ArgumentList "--background --log `"$logPath`"" `
+    -WorkingDirectory $targetDir
 
 Write-Host "Installed to: $targetDir"
 Write-Host "Log: $logPath"
@@ -74,3 +125,19 @@ Write-Host "Settings shortcut: $settingsShortcut"
 Write-Host "Auto-start: HKCU Run"
 Write-Host "Open the settings shortcut to enable gestures or verify the window overview."
 Write-Host "Uninstall with: .\scripts\uninstall-agent.ps1"
+
+if ($ShowInstallMessage) {
+    $message = "Window to Mac 已安装完成。`n`n" +
+        "接下来请把 Windows 原生四指手势设为: 无`n" +
+        "设置 > 蓝牙和设备 > 触摸板 > 三指和四指手势。`n`n" +
+        "点击确定后将打开手势设置。"
+    $shell.Popup($message, 0, "Window to Mac 安装完成", 64) | Out-Null
+}
+
+if ($OpenSettings) {
+    Start-Sleep -Milliseconds 700
+    Start-Process `
+        -FilePath $targetExe `
+        -ArgumentList "--settings" `
+        -WorkingDirectory $targetDir
+}

@@ -4,7 +4,8 @@
   <p><strong>给 Windows Precision Touchpad 加上 macOS 式四指桌面操作。</strong></p>
   <p>整屏切页 · 全部窗口总览 · 当前应用 Exposé</p>
 
-  [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)](#兼容性)
+  [![Download for Windows](https://img.shields.io/badge/Download-WindowToMac--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/18156581728/window-to-mac/releases/latest/download/WindowToMac-Setup.exe)
+  [![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4?logo=windows&logoColor=white)](#兼容性)
   [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=c%2B%2B&logoColor=white)](#从源码构建)
   [![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
   [![Early Preview](https://img.shields.io/badge/status-early%20preview-f2b84b)](#项目状态)
@@ -14,6 +15,19 @@
 **Window to Mac** 让你用四根手指直接操作 Windows 桌面：左右滑，在最大化/全屏应用之间做 1:1 整屏切换；上滑，打开全部窗口总览；下滑，只查看当前应用的所有窗口。
 
 它不依赖云服务，当前主链路不需要内核驱动，也不会把你的工作内容发往任何地方。项目已开源，代码和实现细节都可以审查。
+
+## 下载安装
+
+<div align="center">
+
+  [![下载一键安装包](https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD-WindowToMac--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/18156581728/window-to-mac/releases/latest/download/WindowToMac-Setup.exe)
+  [![下载便携版](https://img.shields.io/badge/%E4%BE%BF%E6%90%BA%E7%89%88-WindowToMac--Portable.zip-4053d6?style=for-the-badge)](#便携版)
+
+</div>
+
+普通用户不需要安装编译器、Git 或 winget。下载 `WindowToMac-Setup.exe` 后双击即可，安装到当前用户目录，不需要管理员权限。
+
+> 当前安装包尚未购买代码签名证书。Windows SmartScreen 可能显示“未知发布者”，可选择“更多信息 > 仍要运行”。如果你不希望绕过提示，可以核对 [SHA256SUMS.txt](https://github.com/18156581728/window-to-mac/releases/latest/download/SHA256SUMS.txt)，或按本文末尾的步骤从源码构建。
 
 ## 效果预览
 
@@ -33,57 +47,40 @@
 
 ## 快速开始
 
-目前还没有正式代码签名的安装包，首次使用需要从源码构建。整个过程约 5–10 分钟。
+### 1. 安装
 
-### 1. 环境要求
+1. 点击上方的 **下载一键安装包**。
+2. 双击 `WindowToMac-Setup.exe`。
+3. 如果出现 SmartScreen 提示，选择 **更多信息 > 仍要运行**。
+4. 等待安装完成提示，点击“确定”。
 
-- Windows 10 或 Windows 11
-- 支持 **Windows Precision Touchpad** 的触摸板
-- PowerShell 和 [winget](https://learn.microsoft.com/windows/package-manager/winget/)
-- 安装 `gesture_agent` 本身不需要管理员权限
+安装器会自动完成以下操作：
 
-### 2. 安装构建工具
+- 复制程序到 `%LOCALAPPDATA%\PtpGestureAgent`；
+- 创建开始菜单入口和卸载入口；
+- 注册当前用户登录自启；
+- 启动后台手势服务并打开设置窗口。
 
-打开 PowerShell，执行：
-
-```powershell
-winget install --id MartinStorsjo.LLVM-MinGW.UCRT -e --scope user
-winget install --id Kitware.CMake -e --scope user
-winget install --id Ninja-build.Ninja -e --scope user
-```
-
-### 3. 获取、构建并安装
-
-```powershell
-git clone https://github.com/18156581728/window-to-mac.git
-cd window-to-mac
-.\scripts\build.ps1 -Configuration Release
-.\scripts\install-agent.ps1
-```
-
-构建脚本会自动运行测试，并把程序安装到：
-
-```text
-%LOCALAPPDATA%\PtpGestureAgent
-```
-
-如果 PowerShell 阻止脚本运行，可以仅对当前窗口临时放开策略：
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-```
-
-### 4. 关闭 Windows 原生四指手势
+### 2. 关闭 Windows 原生四指手势
 
 打开 **设置 > 蓝牙和设备 > 触摸板 > 三指和四指手势**，把四指手势设为 **“无”**。
 
 Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如果不关闭系统四指手势，同一个动作可能被系统重复响应。
 
-### 5. 开始使用
+### 3. 开始使用
 
 从开始菜单搜索并打开 **“PTP 四指手势”**，确认“启用四指手势”已勾选。也可以先在设置窗口点击“测试整屏切页”和“测试窗口总览”确认效果。
 
 关闭设置窗口只会隐藏界面，后台手势和托盘图标会继续运行。完全退出请右键托盘图标并选择“退出”。
+
+### 便携版
+
+下载 `WindowToMac-Portable.zip` 并解压，双击 `gesture_agent.exe` 即可直接运行。便携版不会自动创建开始菜单入口和登录自启；如需这些能力，请运行 ZIP 内的 `install.cmd`。
+
+### 更新与卸载
+
+- **更新：** 再次下载并运行最新安装包即可覆盖安装，设置会保留。
+- **卸载：** 开始菜单搜索 **“卸载 PTP 四指手势”** 并运行。
 
 ## 手势速查
 
@@ -116,6 +113,8 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 再次启动不会产生第二个后台服务，而是通知已有实例打开设置窗口。
 
 ### 卸载
+
+开始菜单搜索 **“卸载 PTP 四指手势”**。源码目录中的卸载命令如下：
 
 ```powershell
 .\scripts\uninstall-agent.ps1
@@ -159,7 +158,7 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 
 | 项目 | 当前情况 |
 | --- | --- |
-| Windows 版本 | Windows 10 / 11 |
+| Windows 版本 | Windows 10 / 11 x64 |
 | 输入设备 | Windows Precision Touchpad，已验证 Synaptics PTP 设备 |
 | 安装权限 | 安装手势 Agent 无需管理员权限 |
 | 内核驱动 | 当前主链路不需要；实验驱动已归档 |
@@ -168,13 +167,25 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 | 多显示器 | 切页作用于目标显示器；跨屏行为仍在完善 |
 | 受保护窗口 / 远程桌面 | 尚未提供完整降级支持 |
 | 连续跨多页、边界回弹 | 仍在打磨，详见 [交互问题记录](docs/PAGESLIDE_INTERACTION_ISSUES.md) |
-| 安装包与签名 | 尚未提供正式签名的 MSI 或一键安装包 |
+| 安装包与签名 | 已提供预编译一键安装包；尚未购买代码签名证书 |
 
 ## 从源码构建
+
+发行版使用 LLVM-MinGW 构建，普通用户不需要执行本节。
+
+先安装构建工具：
+
+```powershell
+winget install --id MartinStorsjo.LLVM-MinGW.UCRT -e --scope user
+winget install --id Kitware.CMake -e --scope user
+winget install --id Ninja-build.Ninja -e --scope user
+```
 
 构建脚本会优先使用 `PATH` 中的工具，也会自动查找由 winget 安装的 LLVM-MinGW、CMake 和 Ninja：
 
 ```powershell
+git clone https://github.com/18156581728/window-to-mac.git
+cd window-to-mac
 .\scripts\build.ps1 -Configuration Release
 ```
 
@@ -194,6 +205,12 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 
 ```powershell
 .\build\dev\gesture_agent.exe --background --diagnostic --seconds 45 --log .\build\agent.log
+```
+
+生成 GitHub Release 使用的安装包和便携版：
+
+```powershell
+.\scripts\package-release.ps1 -Version 0.1.0
 ```
 
 开发依赖和驱动工具链的完整说明见 [DEVELOPMENT_DEPENDENCIES.md](docs/DEVELOPMENT_DEPENDENCIES.md)。
@@ -238,7 +255,7 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 - 设置窗口、托盘、自启和安装/卸载脚本；
 - PTP 解析、状态机、窗口目录和几何测试。
 
-仍在推进的工作包括原生四指手势抑制、连续跨页与边界回弹体验、正式代码签名和安装包。
+仍在推进的工作包括原生四指手势抑制、连续跨页与边界回弹体验和正式代码签名。
 
 ## 参与贡献
 

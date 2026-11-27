@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $targetDir = Join-Path $env:LOCALAPPDATA "PtpGestureAgent"
 $expectedPrefix = Join-Path $env:LOCALAPPDATA "PtpGestureAgent"

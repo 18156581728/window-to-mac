@@ -177,6 +177,20 @@ if(WIN32)
         _UNICODE
         NOMINMAX
     )
+
+    add_executable(gesture_installer_launcher WIN32
+        tools/installer/main.cpp
+        "${CMAKE_CURRENT_BINARY_DIR}/gesture_agent_icon.rc"
+    )
+    target_link_libraries(gesture_installer_launcher PRIVATE user32)
+    target_compile_features(gesture_installer_launcher PRIVATE cxx_std_20)
+    target_compile_definitions(gesture_installer_launcher PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
 endif()
 
 enable_testing()
