@@ -11,16 +11,19 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     throw "Run this script from an elevated PowerShell window."
 }
 
-$publishedDrivers = Get-WindowsDriver -Online -All |
-    Where-Object { $_.Driver -eq "PtpGestureFilter.inf" }
+$enumOutput = (& pnputil.exe /enum-drivers /format csv 2>&1) -join "`n"
+$driverRows = $enumOutput | ConvertFrom-Csv
+$publishedDrivers = $driverRows |
+    Where-Object { $_.OriginalName -eq "ptpgesturefilter.inf" } |
+    Select-Object -ExpandProperty DriverName -Unique
 if (-not $publishedDrivers) {
     Write-Warning "PtpGestureFilter.inf was not found in the Driver Store."
 } else {
-    foreach ($driver in $publishedDrivers) {
-        Write-Host "Removing $($driver.OriginalFileName)"
-        & pnputil.exe /delete-driver $driver.OriginalFileName /uninstall /force
+    foreach ($driverName in $publishedDrivers) {
+        Write-Host "Removing $driverName"
+        & pnputil.exe /delete-driver $driverName /uninstall /force
         if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Failed to remove $($driver.OriginalFileName)."
+            Write-Warning "Failed to remove $driverName."
         }
     }
 }

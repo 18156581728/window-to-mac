@@ -47,12 +47,6 @@ constexpr ULONG IOCTL_PTPG_HEARTBEAT =
 constexpr ULONG IOCTL_PTPG_GET_DIAGNOSTICS =
     CTL_CODE(kDeviceType, 0x806, METHOD_BUFFERED, FILE_ANY_ACCESS);
 
-inline constexpr GUID GUID_DEVINTERFACE_PTP_GESTURE = {
-    0x927A63E6,
-    0x8F8E,
-    0x4C63,
-    {0xA9, 0xD8, 0x71, 0xE2, 0x26, 0x44, 0x6D, 0x41}};
-
 enum class CapabilityFlags : PtpUInt32 {
     None = 0,
     PrecisionTouchpad = 1U << 0U,
@@ -147,7 +141,9 @@ struct DriverDiagnostics {
     PtpUInt64 armedSessionId{};
     PtpUInt64 policyVersion{};
     PtpUInt8 armed{};
-    PtpUInt8 reserved[7]{};
+    PtpUInt32 observedDefaultRequests{};
+    PtpUInt8 lastDefaultMajorFunction{};
+    PtpUInt8 reserved[2]{};
 };
 
 struct ContactSample {

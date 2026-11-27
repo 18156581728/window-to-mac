@@ -19,6 +19,7 @@ struct WindowRecord {
     bool foreground{};
     bool maximized{};
     bool fullscreen{};
+    bool minimized{};
 };
 
 struct WindowCatalogSnapshot {

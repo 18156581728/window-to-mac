@@ -4,12 +4,15 @@
 #include <setupapi.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cwchar>
 #include <iostream>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -157,9 +160,56 @@ void dumpInterface(const wchar_t* path) {
     }
 }
 
+void issuePendingInputRead(const wchar_t* path) {
+    UniqueHandle device(CreateFileW(
+        path,
+        GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr));
+    if (device.get() == INVALID_HANDLE_VALUE) {
+        std::cerr << "open failed: " << GetLastError() << '\n';
+        return;
+    }
+
+    std::vector<BYTE> report(64, 0);
+    OVERLAPPED overlapped{};
+    overlapped.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!overlapped.hEvent) {
+        std::cerr << "CreateEvent failed\n";
+        return;
+    }
+    DWORD transferred = 0;
+    const auto started = ReadFile(
+        device.get(),
+        report.data(),
+        static_cast<DWORD>(report.size()),
+        &transferred,
+        &overlapped);
+    const auto lastError = GetLastError();
+    std::cout << (started
+        ? "read completed immediately bytes=" + std::to_string(transferred)
+        : (lastError == ERROR_IO_PENDING
+            ? "read pending (held for 3 seconds)"
+            : "ReadFile failed error=" + std::to_string(lastError)))
+        << '\n';
+
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    CancelIoEx(device.get(), &overlapped);
+    WaitForSingleObject(overlapped.hEvent, INFINITE);
+    CloseHandle(overlapped.hEvent);
+    std::cout << "read released\n";
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    const bool readInputMode = argc > 1 &&
+        std::string_view(argv[1]) == "--read-input";
+    const bool debugMode = argc > 1 &&
+        std::string_view(argv[1]) == "--debug";
     HDEVINFO devices = SetupDiGetClassDevsW(
         &kHidClassGuid,
         nullptr,
@@ -211,11 +261,20 @@ int main() {
             FILE_ATTRIBUTE_NORMAL,
             nullptr));
         if (device.get() == INVALID_HANDLE_VALUE) {
+            if (debugMode) {
+                std::wcerr << "skip path (open error " << GetLastError() << "): "
+                           << detail->DevicePath << L'\n';
+            }
             continue;
         }
 
         PHIDP_PREPARSED_DATA preparsed = nullptr;
         if (!HidD_GetPreparsedData(device.get(), &preparsed)) {
+            if (debugMode) {
+                std::wcerr << "HidD_GetPreparsedData failed error "
+                           << GetLastError() << " for " << detail->DevicePath
+                           << L'\n';
+            }
             continue;
         }
         HIDP_CAPS caps{};
@@ -224,7 +283,14 @@ int main() {
         if (status == HIDP_STATUS_SUCCESS &&
             caps.UsagePage == 0x0D &&
             caps.Usage == 0x05) {
-            dumpInterface(detail->DevicePath);
+            if (debugMode) {
+                std::wcerr << "matched PTP interface: " << detail->DevicePath << L'\n';
+            }
+            if (readInputMode) {
+                issuePendingInputRead(detail->DevicePath);
+            } else {
+                dumpInterface(detail->DevicePath);
+            }
             found = true;
         }
     }

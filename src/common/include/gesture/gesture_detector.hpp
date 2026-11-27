@@ -23,6 +23,7 @@ struct GestureConfig {
     double overviewCommitRatio{0.05};
     double flingMmPerSecond{180.0};
     double velocityWindowMs{50.0};
+    double positionFilterWeight{0.55};
 };
 
 struct NavigationContext {
@@ -81,6 +82,7 @@ private:
     std::int64_t lastFrameNs_{};
     Point origin_{};
     Point lastCentroid_{};
+    Point filteredCentroid_{};
     Point displacementMm_{};
     double lastPanelWidthMm_{100.0};
     double lastPanelHeightMm_{70.0};

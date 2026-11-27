@@ -55,6 +55,7 @@ void GestureDetector::beginCandidate(const ContactFrame& frame, std::uint8_t act
     if (const auto centroid = trackedMotionPoint(frame)) {
         origin_ = *centroid;
         lastCentroid_ = *centroid;
+        filteredCentroid_ = *centroid;
         appendMotionSample(frame, *centroid);
     }
 }
@@ -262,7 +263,11 @@ GestureUpdate GestureDetector::process(const ContactFrame& frame) {
         return makeUpdate(activeContacts);
     }
 
-    lastCentroid_ = *centroid;
+    const auto filterWeight =
+        std::clamp(config_.positionFilterWeight, 0.05, 1.0);
+    filteredCentroid_.x += (centroid->x - filteredCentroid_.x) * filterWeight;
+    filteredCentroid_.y += (centroid->y - filteredCentroid_.y) * filterWeight;
+    lastCentroid_ = filteredCentroid_;
     appendMotionSample(frame, *centroid);
     displacementMm_.x = (lastCentroid_.x - origin_.x) * frame.panelWidthMm;
     displacementMm_.y = (lastCentroid_.y - origin_.y) * frame.panelHeightMm;
@@ -300,6 +305,7 @@ void GestureDetector::reset() noexcept {
     lastFrameNs_ = 0;
     origin_ = {};
     lastCentroid_ = {};
+    filteredCentroid_ = {};
     displacementMm_ = {};
     stableFrames_ = 0;
     lastActiveContacts_ = 0;

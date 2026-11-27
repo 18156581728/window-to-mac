@@ -1,6 +1,6 @@
 param(
     [string]$PackageDirectory = (Join-Path $PSScriptRoot "..\build\driver\x64\Debug"),
-    [string]$DeviceInstanceId = "HID\SYNA2BA6&COL02\5&3A453571&0&0001"
+    [string]$DeviceInstanceId = "ACPI\SYNA2BA6\4&67185EE&0"
 )
 
 $ErrorActionPreference = "Stop"

@@ -1,5 +1,6 @@
 #include "gesture/gesture_detector.hpp"
 #include "gesture/driver_protocol.hpp"
+#include "gesture/overview_layout.hpp"
 #include "gesture/page_slide.hpp"
 #include "gesture/ptp/hid_descriptor.hpp"
 #include "gesture/ptp/report_decoder.hpp"
@@ -165,6 +166,7 @@ gesture::GestureDetector makeDetector() {
     config.pageCommitRatio = 0.18;
     config.overviewCommitRatio = 0.05;
     config.flingMmPerSecond = 180.0;
+    config.positionFilterWeight = 1.0;
     gesture::GestureDetector detector(config);
     detector.setNavigationContext(gesture::NavigationContext{3, 1});
     return detector;
@@ -351,6 +353,39 @@ void testFlingCommitsBeforePositionThreshold() {
     CHECK(result.command == gesture::GestureCommand::NextPage);
 }
 
+void testPositionFilterDampsAlternatingJitter() {
+    gesture::GestureConfig config{};
+    config.axisLockMm = 2.0;
+    config.pageTravelMm = 60.0;
+    config.pageCommitRatio = 0.18;
+    config.flingMmPerSecond = 10'000.0;
+    config.positionFilterWeight = 0.35;
+    gesture::GestureDetector detector(config);
+    detector.setNavigationContext(gesture::NavigationContext{3, 1});
+
+    (void)detector.process(makeFrame(0, 0.0, 0.0));
+    (void)detector.process(makeFrame(8'000'000, 0.0, 0.0));
+    const auto first = detector.process(makeFrame(16'000'000, 12.0, 0.0));
+    for (int index = 0; index < 5; ++index) {
+        (void)detector.process(makeFrame(
+            24'000'000 + index * 8'000'000,
+            20.0,
+            0.0));
+    }
+    const auto beforeJitter =
+        detector.process(makeFrame(64'000'000, 20.0, 0.0));
+    const auto jitterDown =
+        detector.process(makeFrame(72'000'000, 15.0, 0.0));
+    const auto jitterUp =
+        detector.process(makeFrame(80'000'000, 25.0, 0.0));
+
+    CHECK(first.phase == gesture::GesturePhase::Tracking);
+    CHECK(jitterDown.pageProgress < beforeJitter.pageProgress);
+    CHECK(jitterUp.pageProgress > jitterDown.pageProgress);
+    CHECK(std::abs(jitterUp.pageProgress - jitterDown.pageProgress) < 0.06);
+    CHECK(std::abs(first.pageProgress) < 0.20);
+}
+
 void testPageSlideIsOneToOneWithZeroGap() {
     const gesture::Rect display{0.0, 0.0, 1920.0, 1080.0};
     const auto layout = gesture::computePageSlide(display, 0.25, true, true);
@@ -370,6 +405,108 @@ void testPageSlideBoundaryRubberBand() {
     checkNear(layout.effectiveProgress, 0.15);
     checkNear(layout.current.x, 150.0);
     checkNear(layout.current.width, 1000.0);
+
+    const auto trailing = gesture::computePageSlide(
+        display,
+        -0.50,
+        true,
+        false);
+    CHECK(trailing.rubberBanding);
+    checkNear(trailing.effectiveProgress, -0.15);
+    checkNear(trailing.current.x, -150.0);
+    checkNear(trailing.current.width, 1000.0);
+}
+
+void testPageSlideSettleUsesTakeoverPositionAndDirection() {
+    checkNear(gesture::pageSlideVisiblePage(0, -0.60), 0.60);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            0.40,
+            gesture::PageSlideSettleDirection::Previous,
+            3) == 0);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            0.40,
+            gesture::PageSlideSettleDirection::Next,
+            3) == 1);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            0.80,
+            gesture::PageSlideSettleDirection::Next,
+            3) == 1);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            1.00,
+            gesture::PageSlideSettleDirection::Next,
+            3) == 2);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            1.00,
+            gesture::PageSlideSettleDirection::Previous,
+            3) == 0);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            -0.50,
+            gesture::PageSlideSettleDirection::Nearest,
+            3) == 0);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            -0.50,
+            gesture::PageSlideSettleDirection::Previous,
+            3) == 0);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            2.50,
+            gesture::PageSlideSettleDirection::Nearest,
+            3) == 2);
+    CHECK(
+        gesture::pageSlideSettlePage(
+            2.50,
+            gesture::PageSlideSettleDirection::Next,
+            3) == 2);
+}
+
+void testPageSlideThumbnailPreservesSourceAspect() {
+    const gesture::Rect source{0.0, 0.0, 1920.0, 1200.0};
+    const gesture::Rect page{0.0, 0.0, 1920.0, 1152.0};
+    const auto fitted = gesture::fitRectInside(source, page);
+    checkNear(fitted.height, 1152.0);
+    checkNear(fitted.width, 1843.2);
+    checkNear(fitted.x, 38.4);
+    checkNear(fitted.width / fitted.height, source.width / source.height);
+}
+
+void testOverviewLayoutFitsWindowsIntoNonOverlappingCards() {
+    const gesture::Rect display{0.0, 0.0, 1920.0, 1080.0};
+    const std::vector<gesture::Rect> windows{
+        {0.0, 0.0, 1920.0, 1040.0},
+        {120.0, 80.0, 1280.0, 720.0},
+        {-900.0, 100.0, 1000.0, 700.0},
+        {300.0, 300.0, 800.0, 600.0},
+    };
+    const auto cards = gesture::computeOverviewLayout(display, windows);
+    CHECK(cards.size() == windows.size());
+    for (std::size_t index = 0; index < cards.size(); ++index) {
+        const auto& card = cards[index];
+        CHECK(card.frame.x >= 0.0);
+        CHECK(card.frame.y >= 0.0);
+        CHECK(card.frame.x + card.frame.width <= display.width);
+        CHECK(card.frame.y + card.frame.height <= display.height);
+        CHECK(card.thumbnail.width <= card.frame.width);
+        CHECK(card.thumbnail.height <= card.frame.height);
+        const auto sourceAspect = windows[index].width / windows[index].height;
+        const auto thumbnailAspect = card.thumbnail.width / card.thumbnail.height;
+        checkNear(sourceAspect, thumbnailAspect, 1e-6);
+        for (std::size_t other = index + 1; other < cards.size(); ++other) {
+            const auto& candidate = cards[other];
+            const auto overlaps =
+                card.frame.x < candidate.frame.x + candidate.frame.width &&
+                candidate.frame.x < card.frame.x + card.frame.width &&
+                card.frame.y < candidate.frame.y + candidate.frame.height &&
+                candidate.frame.y < card.frame.y + card.frame.height;
+            CHECK(!overlaps);
+        }
+    }
 }
 
 struct TestCase {
@@ -394,8 +531,12 @@ int main() {
         {"candidate timeout cancels", testCandidateTimeoutCancels},
         {"reducing to three fingers keeps session", testReducingToThreeFingersKeepsSession},
         {"fling commits before position threshold", testFlingCommitsBeforePositionThreshold},
+        {"position filter damps alternating jitter", testPositionFilterDampsAlternatingJitter},
         {"page slide is one-to-one with zero gap", testPageSlideIsOneToOneWithZeroGap},
         {"page slide boundary rubber band", testPageSlideBoundaryRubberBand},
+        {"page slide settle uses takeover position and direction", testPageSlideSettleUsesTakeoverPositionAndDirection},
+        {"page slide thumbnail preserves source aspect", testPageSlideThumbnailPreservesSourceAspect},
+        {"overview layout fits windows without overlap", testOverviewLayoutFitsWindowsIntoNonOverlappingCards},
     };
 
     std::size_t passed = 0;

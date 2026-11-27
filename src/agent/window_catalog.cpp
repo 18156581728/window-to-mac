@@ -140,7 +140,7 @@ struct EnumerationContext {
 BOOL CALLBACK enumerateWindow(HWND hwnd, LPARAM parameter) {
     auto& context = *reinterpret_cast<EnumerationContext*>(parameter);
 
-    if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || isShellWindow(hwnd) || isCloaked(hwnd)) {
+    if (!IsWindowVisible(hwnd) || isShellWindow(hwnd) || isCloaked(hwnd)) {
         return TRUE;
     }
 
@@ -197,7 +197,8 @@ BOOL CALLBACK enumerateWindow(HWND hwnd, LPARAM parameter) {
         bounds,
         hwnd == context.foreground,
         IsZoomed(hwnd) != 0,
-        isFullscreen(bounds, monitorInfo)});
+        isFullscreen(bounds, monitorInfo),
+        IsIconic(hwnd) != 0});
     return TRUE;
 }
 

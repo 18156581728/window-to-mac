@@ -1,8 +1,6 @@
 #include "gesture/driver_protocol.hpp"
 
 #include <Windows.h>
-#include <setupapi.h>
-
 #include <atomic>
 #include <chrono>
 #include <iostream>
@@ -27,53 +25,8 @@ struct FileHandleCloser {
 
 using UniqueHandle = std::unique_ptr<void, FileHandleCloser>;
 
-std::optional<std::wstring> firstInterfacePath() {
-    HDEVINFO devices = SetupDiGetClassDevsW(
-        &gesture::driver_protocol::GUID_DEVINTERFACE_PTP_GESTURE,
-        nullptr,
-        nullptr,
-        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
-    if (devices == INVALID_HANDLE_VALUE) {
-        return std::nullopt;
-    }
-
-    SP_DEVICE_INTERFACE_DATA interfaceData{};
-    interfaceData.cbSize = sizeof(interfaceData);
-    if (!SetupDiEnumDeviceInterfaces(
-            devices,
-            nullptr,
-            &gesture::driver_protocol::GUID_DEVINTERFACE_PTP_GESTURE,
-            0,
-            &interfaceData)) {
-        SetupDiDestroyDeviceInfoList(devices);
-        return std::nullopt;
-    }
-
-    DWORD required = 0;
-    SetupDiGetDeviceInterfaceDetailW(
-        devices,
-        &interfaceData,
-        nullptr,
-        0,
-        &required,
-        nullptr);
-
-    auto detail = std::make_unique<BYTE[]>(required);
-    auto* detailData = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(detail.get());
-    detailData->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
-    std::optional<std::wstring> path;
-    if (SetupDiGetDeviceInterfaceDetailW(
-            devices,
-            &interfaceData,
-            detailData,
-            required,
-            nullptr,
-            nullptr)) {
-        path = detailData->DevicePath;
-    }
-
-    SetupDiDestroyDeviceInfoList(devices);
-    return path;
+std::optional<std::wstring> controlDevicePath() {
+    return std::wstring(L"\\\\.\\PtpGestureFilterControl");
 }
 
 template <typename T>
@@ -132,9 +85,9 @@ void ioctlVoidInput(HANDLE device, DWORD code, const Request& request) {
 } // namespace
 
 int main(int argc, char** argv) {
-    const auto path = firstInterfacePath();
+    const auto path = controlDevicePath();
     if (!path) {
-        std::cerr << "PTP gesture device interface not found. Is the driver installed?\n";
+        std::cerr << "PTP gesture control device not found. Is the driver running?\n";
         return 1;
     }
 
@@ -176,6 +129,10 @@ int main(int argc, char** argv) {
             << " bulkTransfers=" << diagnostics.observedBulkTransfers
             << " lastIoctl=0x" << std::hex
             << diagnostics.lastInternalIoControl << std::dec
+            << " defaultRequests=" << diagnostics.observedDefaultRequests
+            << " lastMajor=0x" << std::hex
+            << static_cast<unsigned>(diagnostics.lastDefaultMajorFunction)
+            << std::dec
             << " armed=" << static_cast<unsigned>(diagnostics.armed) << '\n';
 
         if (argc > 1 && std::string_view(argv[1]) == "--observe") {

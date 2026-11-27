@@ -12,13 +12,12 @@
 
 namespace {
 
-constexpr ULONG kDriverBuild = 1;
+constexpr ULONG kDriverBuild = 7;
 constexpr ULONG kPanelWidthMicrometres = 117000;
 constexpr ULONG kPanelHeightMicrometres = 72000;
 constexpr LONGLONG kHeartbeatTimeout100ns = 10'000'000;
 
-#ifdef PTPG_MINIMAL_DRIVER
-void RecordMinimalStage(ULONG stage, NTSTATUS status) noexcept {
+void RecordDeviceAddStage(ULONG stage, NTSTATUS status) noexcept {
     UNICODE_STRING keyName =
         RTL_CONSTANT_STRING(L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\PtpGestureFilter");
     OBJECT_ATTRIBUTES attributes;
@@ -34,8 +33,8 @@ void RecordMinimalStage(ULONG stage, NTSTATUS status) noexcept {
         return;
     }
 
-    UNICODE_STRING stageName = RTL_CONSTANT_STRING(L"MinimalAddStage");
-    UNICODE_STRING statusName = RTL_CONSTANT_STRING(L"MinimalAddStatus");
+    UNICODE_STRING stageName = RTL_CONSTANT_STRING(L"AddStage");
+    UNICODE_STRING statusName = RTL_CONSTANT_STRING(L"AddStatus");
     const auto statusValue = static_cast<ULONG>(status);
     ZwSetValueKey(
         key,
@@ -53,7 +52,6 @@ void RecordMinimalStage(ULONG stage, NTSTATUS status) noexcept {
         sizeof(statusValue));
     ZwClose(key);
 }
-#endif
 
 bool IsValidHeader(
     gesture::driver_protocol::PtpUInt32 magic,
@@ -255,15 +253,11 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
     UNREFERENCED_PARAMETER(driver);
     PAGED_CODE();
 
-#ifdef PTPG_MINIMAL_DRIVER
-    RecordMinimalStage(1, STATUS_SUCCESS);
-#endif
+    RecordDeviceAddStage(1, STATUS_SUCCESS);
 
     WdfFdoInitSetFilter(deviceInit);
 
-#ifdef PTPG_MINIMAL_DRIVER
-    RecordMinimalStage(2, STATUS_SUCCESS);
-#endif
+    RecordDeviceAddStage(2, STATUS_SUCCESS);
 
     WDF_OBJECT_ATTRIBUTES attributes;
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attributes, PTPG_DEVICE_CONTEXT);
@@ -271,9 +265,7 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
 
     WDFDEVICE device = nullptr;
     auto status = WdfDeviceCreate(&deviceInit, &attributes, &device);
-#ifdef PTPG_MINIMAL_DRIVER
-    RecordMinimalStage(3, status);
-#endif
+    RecordDeviceAddStage(3, status);
     if (!NT_SUCCESS(status)) {
         KdPrint(("PtpGestureFilter: WdfDeviceCreate failed 0x%08X\n", status));
         return status;
@@ -298,6 +290,7 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
         &filterQueueConfig,
         WdfIoQueueDispatchParallel);
     filterQueueConfig.EvtIoInternalDeviceControl = PtpGestureEvtIoInternalDeviceControl;
+    filterQueueConfig.EvtIoDefault = PtpGestureEvtIoDefault;
 
     status = WdfIoQueueCreate(
         device,
@@ -305,9 +298,11 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
         WDF_NO_OBJECT_ATTRIBUTES,
         WDF_NO_HANDLE);
     if (!NT_SUCCESS(status)) {
+        RecordDeviceAddStage(4, status);
         KdPrint(("PtpGestureFilter: WdfIoQueueCreate failed 0x%08X\n", status));
         return status;
     }
+    RecordDeviceAddStage(4, STATUS_SUCCESS);
 
     if (!driverContext->ControlDevice) {
         DECLARE_CONST_UNICODE_STRING(
@@ -317,7 +312,19 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
             WdfDeviceGetDriver(device),
             &controlSddl);
         if (!controlInit) {
+            RecordDeviceAddStage(5, STATUS_INSUFFICIENT_RESOURCES);
             return STATUS_INSUFFICIENT_RESOURCES;
+        }
+        RecordDeviceAddStage(5, STATUS_SUCCESS);
+
+        DECLARE_CONST_UNICODE_STRING(
+            controlDeviceName,
+            L"\\Device\\PtpGestureFilterControl");
+        status = WdfDeviceInitAssignName(controlInit, &controlDeviceName);
+        if (!NT_SUCCESS(status)) {
+            WdfDeviceInitFree(controlInit);
+            RecordDeviceAddStage(6, status);
+            return status;
         }
 
         WdfDeviceInitSetDeviceType(controlInit, FILE_DEVICE_UNKNOWN);
@@ -332,18 +339,24 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
             WDF_NO_OBJECT_ATTRIBUTES,
             &driverContext->ControlDevice);
         if (!NT_SUCCESS(status)) {
+            RecordDeviceAddStage(6, status);
             KdPrint(("PtpGestureFilter: Control WdfDeviceCreate failed 0x%08X\n", status));
             return status;
         }
+        RecordDeviceAddStage(6, STATUS_SUCCESS);
 
-        status = WdfDeviceCreateDeviceInterface(
+        DECLARE_CONST_UNICODE_STRING(
+            controlSymbolicLink,
+            L"\\DosDevices\\PtpGestureFilterControl");
+        status = WdfDeviceCreateSymbolicLink(
             driverContext->ControlDevice,
-            &gesture::driver_protocol::GUID_DEVINTERFACE_PTP_GESTURE,
-            nullptr);
+            &controlSymbolicLink);
         if (!NT_SUCCESS(status)) {
-            KdPrint(("PtpGestureFilter: CreateDeviceInterface failed 0x%08X\n", status));
+            RecordDeviceAddStage(7, status);
+            KdPrint(("PtpGestureFilter: CreateSymbolicLink failed 0x%08X\n", status));
             return status;
         }
+        RecordDeviceAddStage(7, STATUS_SUCCESS);
 
         WDF_IO_QUEUE_CONFIG controlQueueConfig;
         WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(
@@ -356,9 +369,13 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
             WDF_NO_OBJECT_ATTRIBUTES,
             WDF_NO_HANDLE);
         if (!NT_SUCCESS(status)) {
+            RecordDeviceAddStage(8, status);
             KdPrint(("PtpGestureFilter: Control WdfIoQueueCreate failed 0x%08X\n", status));
             return status;
         }
+        RecordDeviceAddStage(8, STATUS_SUCCESS);
+        WdfControlFinishInitializing(driverContext->ControlDevice);
+        RecordDeviceAddStage(9, STATUS_SUCCESS);
     }
 
     WDF_TIMER_CONFIG timerConfig;
@@ -374,12 +391,15 @@ extern "C" NTSTATUS PtpGestureEvtDeviceAdd(
         &timerAttributes,
         &context->HeartbeatTimer);
     if (!NT_SUCCESS(status)) {
+        RecordDeviceAddStage(10, status);
         KdPrint(("PtpGestureFilter: WdfTimerCreate failed 0x%08X\n", status));
         return status;
     }
+    RecordDeviceAddStage(10, STATUS_SUCCESS);
     WdfTimerStart(context->HeartbeatTimer, WDF_REL_TIMEOUT_IN_MS(100));
 
     KdPrint(("PtpGestureFilter: attached in pass-through mode\n"));
+    RecordDeviceAddStage(11, STATUS_SUCCESS);
     return STATUS_SUCCESS;
 #endif
 }
@@ -426,6 +446,22 @@ extern "C" VOID PtpGestureEvtHeartbeatTimer(WDFTIMER timer) {
 extern "C" VOID PtpGestureEvtIoDefault(
     WDFQUEUE queue,
     WDFREQUEST request) {
+
+    auto* driverContext = PtpGestureGetDriverContext(
+        WdfDeviceGetDriver(WdfIoQueueGetDevice(queue)));
+    auto* context = driverContext->FilterContext;
+    const auto irp = WdfRequestWdmGetIrp(request);
+    const auto majorFunction = irp
+        ? IoGetCurrentIrpStackLocation(irp)->MajorFunction
+        : UCHAR{0};
+
+    if (context) {
+        KIRQL oldIrql;
+        KeAcquireSpinLock(&context->FrameLock, &oldIrql);
+        ++context->ObservedDefaultRequests;
+        context->LastDefaultMajorFunction = majorFunction;
+        KeReleaseSpinLock(&context->FrameLock, oldIrql);
+    }
 
     ForwardRequest(request, WdfIoQueueGetDevice(queue));
 }
@@ -726,6 +762,8 @@ extern "C" VOID PtpGestureEvtIoDeviceControl(
         diagnostics.observedInternalControls = context->ObservedInternalControls;
         diagnostics.observedBulkTransfers = context->ObservedBulkTransfers;
         diagnostics.lastInternalIoControl = context->LastInternalIoControl;
+        diagnostics.observedDefaultRequests = context->ObservedDefaultRequests;
+        diagnostics.lastDefaultMajorFunction = context->LastDefaultMajorFunction;
         diagnostics.armedSessionId = context->SessionId;
         diagnostics.policyVersion = context->PolicyVersion;
         diagnostics.armed = context->Armed ? 1 : 0;

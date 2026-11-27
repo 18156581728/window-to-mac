@@ -7,7 +7,7 @@ Class = Extension
 ClassGUID = {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
 Provider = %ProviderName%
 ExtensionId = {C8F40B57-AF54-44B8-8479-5118CB0B47C3}
-DriverVer = 11/26/2026,0.6.0.0
+DriverVer = 11/26/2026,0.7.2.0
 CatalogFile = PtpGestureFilter.cat
 PnpLockdown = 1
 
@@ -21,7 +21,18 @@ DefaultDestDir = 12
 %DeviceDescription% = PtpGestureFilter_Install, ACPI\VEN_SYNA&DEV_2BA6
 
 [PtpGestureFilter_Install.NT]
+Include = hidi2c.inf
+Needs = hidi2c_Device.NT
 CopyFiles = PtpGestureFilter_CopyFiles
+
+[PtpGestureFilter_Install.NT.HW]
+Include = hidi2c.inf
+Needs = hidi2c_Device.NT.HW
+AddReg = PtpGestureFilter_FilterLevels
+
+[PtpGestureFilter_FilterLevels]
+HKR,,UpperFilterLevels,%REG_MULTI_SZ%,"LevelA","LevelB"
+HKR,,UpperFilterDefaultLevel,,"LevelA"
 
 [PtpGestureFilter_Install.NT.Filters]
 AddFilter = PtpGestureFilter,,PtpGestureFilter_Filter
@@ -30,9 +41,11 @@ AddFilter = PtpGestureFilter,,PtpGestureFilter_Filter
 PtpGestureFilter.sys
 
 [PtpGestureFilter_Filter]
-FilterPosition = Upper
+FilterLevel = LevelB
 
 [PtpGestureFilter_Install.NT.Services]
+Include = hidi2c.inf
+Needs = hidi2c_Device.NT.Services
 AddService = PtpGestureFilter,,PtpGestureFilter_Service
 
 [PtpGestureFilter_Service]
@@ -60,4 +73,5 @@ ManufacturerName = "(Standard system devices)"
 DeviceDescription = "Windows Precision Touchpad Four-Finger Gesture Filter"
 ServiceDescription = "PTP Gesture Filter"
 DiskDescription = "PTP Gesture Filter Driver"
+REG_MULTI_SZ = 0x00010000
 

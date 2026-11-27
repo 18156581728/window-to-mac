@@ -14,6 +14,7 @@ add_library(gesture_core STATIC
     src/common/types.cpp
     src/common/gesture_detector.cpp
     src/common/page_slide.cpp
+    src/common/overview_layout.cpp
     src/ptp/hid_descriptor.cpp
     src/ptp/report_decoder.cpp
     src/ptp/synaptics_report.cpp
@@ -47,8 +48,12 @@ target_link_libraries(gesture_core_tests PRIVATE gesture_core)
 target_compile_features(gesture_core_tests PRIVATE cxx_std_20)
 
 if(WIN32)
+    enable_language(RC)
+
     add_library(gesture_platform STATIC
         src/agent/window_catalog.cpp
+        src/agent/settings.cpp
+        src/agent/overlays.cpp
     )
 
     target_include_directories(gesture_platform
@@ -89,7 +94,7 @@ if(WIN32)
     add_executable(gesture_driver_probe
         tools/driver-probe/main.cpp
     )
-    target_link_libraries(gesture_driver_probe PRIVATE gesture_core setupapi)
+    target_link_libraries(gesture_driver_probe PRIVATE gesture_core)
     target_compile_features(gesture_driver_probe PRIVATE cxx_std_20)
     target_compile_definitions(gesture_driver_probe PRIVATE
         _WIN32_WINNT=0x0A00
@@ -109,6 +114,63 @@ if(WIN32)
     )
     target_compile_features(gesture_ptp_descriptor_probe PRIVATE cxx_std_20)
     target_compile_definitions(gesture_ptp_descriptor_probe PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
+
+    add_executable(gesture_raw_input_probe
+        tools/raw-input-probe/main.cpp
+    )
+    target_link_libraries(gesture_raw_input_probe PRIVATE
+        gesture_core
+        user32
+    )
+    target_compile_features(gesture_raw_input_probe PRIVATE cxx_std_20)
+    target_compile_definitions(gesture_raw_input_probe PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
+
+    add_executable(gesture_raw_input_agent
+        tools/raw-input-agent/main.cpp
+    )
+    target_link_libraries(gesture_raw_input_agent PRIVATE
+        gesture_core
+        user32
+    )
+    target_compile_features(gesture_raw_input_agent PRIVATE cxx_std_20)
+    target_compile_definitions(gesture_raw_input_agent PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
+
+    configure_file(
+        assets/app-icon.rc.in
+        "${CMAKE_CURRENT_BINARY_DIR}/gesture_agent_icon.rc"
+        @ONLY
+    )
+
+    add_executable(gesture_agent WIN32
+        tools/gesture-agent/main.cpp
+        "${CMAKE_CURRENT_BINARY_DIR}/gesture_agent_icon.rc"
+    )
+    target_link_libraries(gesture_agent PRIVATE
+        gesture_platform
+        gesture_core
+        user32
+        gdi32
+    )
+    target_compile_features(gesture_agent PRIVATE cxx_std_20)
+    target_compile_definitions(gesture_agent PRIVATE
         _WIN32_WINNT=0x0A00
         WINVER=0x0A00
         UNICODE
