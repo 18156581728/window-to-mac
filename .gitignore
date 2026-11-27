@@ -22,6 +22,11 @@ build.ninja
 *.map
 *.locked
 
+# Private requirements, design notes, and development handoff documents
+/docs/
+/开发文档-*.md
+/需求调研报告-*.md
+
 # Driver and signing artifacts
 driver/**/x64/
 driver/**/ARM64/

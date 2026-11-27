@@ -166,7 +166,7 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 | 虚拟桌面 | 仅当前虚拟桌面 |
 | 多显示器 | 切页作用于目标显示器；跨屏行为仍在完善 |
 | 受保护窗口 / 远程桌面 | 尚未提供完整降级支持 |
-| 连续跨多页、边界回弹 | 仍在打磨，详见 [交互问题记录](docs/PAGESLIDE_INTERACTION_ISSUES.md) |
+| 连续跨多页、边界回弹 | 仍在打磨 |
 | 安装包与签名 | 已提供预编译一键安装包；尚未购买代码签名证书 |
 
 ## 从源码构建
@@ -213,7 +213,7 @@ cd window-to-mac
 .\scripts\package-release.ps1 -Version 0.1.0
 ```
 
-开发依赖和驱动工具链的完整说明见 [DEVELOPMENT_DEPENDENCIES.md](docs/DEVELOPMENT_DEPENDENCIES.md)。
+项目使用 LLVM-MinGW、CMake 和 Ninja 构建；普通用户不需要安装这些工具。
 
 ## 工作原理
 
@@ -238,13 +238,6 @@ cd window-to-mac
 | [`tools/raw-input-agent`](tools/raw-input-agent) | 只识别手势，不执行桌面动作 |
 | [`tools/page-preview`](tools/page-preview) | 用鼠标预览 PageSlide 动画 |
 | [`tests`](tests) | 核心与 Windows 窗口目录测试 |
-
-深入阅读：
-
-- [Raw Input 主链路](docs/RAW_INPUT.md)
-- [开发状态与 M0 验收项](docs/M0_STATUS.md)
-- [新会话交接与关键命令](docs/HANDOFF.md)
-- [驱动协议与实验记录](docs/DRIVER_PROTOCOL.md)
 
 ## 项目状态
 
