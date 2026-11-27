@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" role="img" aria-labelledby="title desc">
+  <title id="title">Window to Mac input pipeline</title>
+  <desc id="desc">The touchpad sends Precision Touchpad frames through Windows Raw Input to the gesture engine. The engine drives PageSlide, overview and leave-only diagnostics.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#081528"/>
+      <stop offset="1" stop-color="#0b2541"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7ffbf2"/>
+      <stop offset="1" stop-color="#6f96ff"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0l8 4-8 4z" fill="#6eb7cf"/>
+    </marker>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#020713" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="330" rx="24" fill="url(#bg)"/>
+  <text x="54" y="54" fill="#eef8ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="23" font-weight="700">从触摸板到桌面动作</text>
+  <text x="54" y="80" fill="#7794ae" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">当前主链路运行在用户态，不需要加载内核手势驱动</text>
+
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+    <g filter="url(#shadow)">
+      <rect x="54" y="112" width="208" height="148" rx="18" fill="#102b47" stroke="#5485aa" stroke-opacity="0.62"/>
+      <rect x="84" y="137" width="148" height="55" rx="12" fill="#183b5d" stroke="#69dfe6" stroke-opacity="0.26"/>
+      <g fill="url(#accent)">
+        <circle cx="124" cy="164" r="6"/>
+        <circle cx="148" cy="164" r="6"/>
+        <circle cx="172" cy="164" r="6"/>
+        <circle cx="196" cy="164" r="6"/>
+      </g>
+      <text x="158" y="226" text-anchor="middle" fill="#e8f4ff" font-size="16" font-weight="700">Precision Touchpad</text>
+      <text x="158" y="245" text-anchor="middle" fill="#7594ae" font-size="12">1–5 指触点帧</text>
+    </g>
+
+    <path d="M280 186h62" stroke="#6eb7cf" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <g filter="url(#shadow)">
+      <rect x="360" y="112" width="208" height="148" rx="18" fill="#102b47" stroke="#5485aa" stroke-opacity="0.62"/>
+      <path d="M414 151l-18 35 15-2 10 25 10-4-10-24 15-1z" fill="#84eef2"/>
+      <circle cx="415" cy="149" r="8" fill="none" stroke="#84eef2" stroke-width="3"/>
+      <text x="464" y="181" fill="#e8f4ff" font-size="16" font-weight="700">Windows Raw Input</text>
+      <text x="464" y="202" fill="#7594ae" font-size="12">后台读取触点</text>
+      <text x="464" y="222" fill="#7594ae" font-size="12">无需管理员权限</text>
+    </g>
+
+    <path d="M586 186h62" stroke="#6eb7cf" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <g filter="url(#shadow)">
+      <rect x="666" y="112" width="208" height="148" rx="18" fill="#102b47" stroke="#5485aa" stroke-opacity="0.62"/>
+      <circle cx="711" cy="156" r="19" fill="none" stroke="#84eef2" stroke-width="3"/>
+      <path d="M711 137v19l13 8" fill="none" stroke="#84eef2" stroke-width="3" stroke-linecap="round"/>
+      <text x="746" y="155" fill="#e8f4ff" font-size="16" font-weight="700">Gesture Engine</text>
+      <text x="746" y="178" fill="#7594ae" font-size="12">稳定 · 锁轴 · 判定</text>
+      <text x="746" y="199" fill="#7594ae" font-size="12">1:1 手势进度</text>
+      <text x="746" y="220" fill="#7594ae" font-size="12">C++20 纯函数核心</text>
+    </g>
+
+    <path d="M892 186h62" stroke="#6eb7cf" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <g filter="url(#shadow)">
+      <rect x="972" y="112" width="174" height="148" rx="18" fill="#102b47" stroke="#5485aa" stroke-opacity="0.62"/>
+      <rect x="1003" y="136" width="52" height="36" rx="6" fill="#1f5478" stroke="#7decec" stroke-opacity="0.36"/>
+      <rect x="1063" y="136" width="52" height="36" rx="6" fill="#294b77" stroke="#7da4ff" stroke-opacity="0.36"/>
+      <rect x="1003" y="180" width="52" height="24" rx="5" fill="#29546f"/>
+      <rect x="1063" y="180" width="52" height="24" rx="5" fill="#3b4b78"/>
+      <text x="1059" y="226" text-anchor="middle" fill="#e8f4ff" font-size="16" font-weight="700">Desktop Actions</text>
+      <text x="1059" y="245" text-anchor="middle" fill="#7594ae" font-size="12">切页 · 总览</text>
+    </g>
+  </g>
+</svg>

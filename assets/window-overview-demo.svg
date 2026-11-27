@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-labelledby="title desc">
+  <title id="title">Four-finger vertical swipe opens the window overview</title>
+  <desc id="desc">An animated illustration. Four fingers move up and the active window expands into a grid of all open windows. Moving down shows only the current app.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#071326"/>
+      <stop offset="1" stop-color="#0a203b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#87fff4"/>
+      <stop offset="1" stop-color="#5b8dff"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#020713" flood-opacity="0.75"/>
+    </filter>
+    <clipPath id="stageClip">
+      <rect x="84" y="116" width="1032" height="314" rx="22"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1200" height="560" rx="28" fill="url(#bg)"/>
+  <circle cx="1005" cy="92" r="210" fill="#6e93ff" fill-opacity="0.065"/>
+  <text x="84" y="68" fill="#6f91ad" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700" letter-spacing="2">FOUR-FINGER UP / DOWN</text>
+  <text x="84" y="99" fill="#f1f8ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="30" font-weight="700">窗口总览</text>
+  <rect x="945" y="44" width="171" height="34" rx="17" fill="#0e2b48" stroke="#6e94ff" stroke-opacity="0.40"/>
+  <circle cx="966" cy="61" r="5" fill="#8ca9ff">
+    <animate attributeName="opacity" values="0.35;1;0.35" dur="1.8s" repeatCount="indefinite"/>
+  </circle>
+  <text x="981" y="66" fill="#b8ddf0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="600">MISSION CONTROL</text>
+
+  <rect x="66" y="112" width="1068" height="322" rx="28" fill="#0b1d34" stroke="#4d789d" stroke-opacity="0.56" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="84" y="116" width="1032" height="314" rx="22" fill="#102744"/>
+
+  <g clip-path="url(#stageClip)">
+    <rect x="84" y="116" width="1032" height="314" fill="#0f2945"/>
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 -28;0 0;0 0" keyTimes="0;0.12;0.28;0.44;1" dur="7s" repeatCount="indefinite"/>
+      <rect x="285" y="135" width="628" height="240" rx="14" fill="#f4f9fd" stroke="#a7d8e6" stroke-opacity="0.72" stroke-width="2"/>
+      <rect x="285" y="135" width="628" height="38" rx="14" fill="#e7f3f8"/>
+      <rect x="285" y="157" width="628" height="16" fill="#e7f3f8"/>
+      <circle cx="307" cy="154" r="4" fill="#ff7f85"/>
+      <circle cx="321" cy="154" r="4" fill="#f4c55f"/>
+      <circle cx="335" cy="154" r="4" fill="#63dda4"/>
+      <text x="359" y="159" fill="#36566c" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">Active window</text>
+      <rect x="310" y="194" width="150" height="156" rx="10" fill="#e9f4f9"/>
+      <rect x="482" y="194" width="196" height="156" rx="10" fill="#ffffff"/>
+      <rect x="700" y="194" width="186" height="156" rx="10" fill="#edf5fb"/>
+      <rect x="330" y="218" width="104" height="10" rx="5" fill="#b6cfdd"/>
+      <rect x="330" y="241" width="82" height="8" rx="4" fill="#d5e5ee"/>
+      <rect x="506" y="221" width="142" height="60" rx="8" fill="#d9eef4"/>
+      <rect x="506" y="297" width="142" height="28" rx="7" fill="#eaf5fb"/>
+      <rect x="724" y="219" width="138" height="10" rx="5" fill="#b6cfdd"/>
+      <rect x="724" y="242" width="116" height="8" rx="4" fill="#d5e5ee"/>
+      <rect x="724" y="270" width="138" height="55" rx="8" fill="#e1eff6"/>
+    </g>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.35;0.48;0.78;0.9;1" dur="7s" repeatCount="indefinite"/>
+      <g transform="translate(116 128)">
+        <animateTransform attributeName="transform" type="translate" values="116 154;116 154;116 128;116 128" keyTimes="0;0.35;0.52;1" dur="7s" repeatCount="indefinite"/>
+        <rect width="300" height="128" rx="12" fill="#e8f5fa"/>
+        <rect x="18" y="18" width="264" height="52" rx="7" fill="#cfe8f1"/>
+        <rect x="18" y="82" width="168" height="9" rx="4.5" fill="#9ab9ca"/>
+        <rect x="18" y="100" width="126" height="7" rx="3.5" fill="#c1d7e2"/>
+      </g>
+      <g transform="translate(454 128)">
+        <animateTransform attributeName="transform" type="translate" values="454 154;454 154;454 128;454 128" keyTimes="0;0.35;0.52;1" dur="7s" repeatCount="indefinite"/>
+        <rect width="300" height="128" rx="12" fill="#172a40" stroke="#6689aa" stroke-opacity="0.42"/>
+        <rect x="18" y="18" width="264" height="52" rx="7" fill="#203e5c"/>
+        <rect x="18" y="82" width="194" height="9" rx="4.5" fill="#6d8aa3"/>
+        <rect x="18" y="100" width="140" height="7" rx="3.5" fill="#37536d"/>
+      </g>
+      <g transform="translate(792 128)">
+        <animateTransform attributeName="transform" type="translate" values="792 154;792 154;792 128;792 128" keyTimes="0;0.35;0.52;1" dur="7s" repeatCount="indefinite"/>
+        <rect width="300" height="128" rx="12" fill="#edf2fa"/>
+        <rect x="18" y="18" width="264" height="52" rx="7" fill="#dce7f5"/>
+        <rect x="18" y="82" width="156" height="9" rx="4.5" fill="#9aacc2"/>
+        <rect x="18" y="100" width="104" height="7" rx="3.5" fill="#c4d1e1"/>
+      </g>
+      <g transform="translate(116 272)">
+        <animateTransform attributeName="transform" type="translate" values="116 272;116 272;116 246;116 246" keyTimes="0;0.35;0.52;1" dur="7s" repeatCount="indefinite"/>
+        <rect width="300" height="128" rx="12" fill="#172a40" stroke="#6689aa" stroke-opacity="0.42"/>
+        <rect x="18" y="18" width="264" height="52" rx="7" fill="#233d59"/>
+        <rect x="18" y="82" width="182" height="9" rx="4.5" fill="#6988a6"/>
+        <rect x="18" y="100" width="114" height="7" rx="3.5" fill="#39546e"/>
+      </g>
+      <g transform="translate(454 272)">
+        <animateTransform attributeName="transform" type="translate" values="454 272;454 272;454 246;454 246" keyTimes="0;0.35;0.52;1" dur="7s" repeatCount="indefinite"/>
+        <rect width="300" height="128" rx="12" fill="#dff3f5"/>
+        <rect x="18" y="18" width="264" height="52" rx="7" fill="#c2e8ed"/>
+        <rect x="18" y="82" width="146" height="9" rx="4.5" fill="#83b4bd"/>
+        <rect x="18" y="100" width="96" height="7" rx="3.5" fill="#b1d4db"/>
+      </g>
+      <g transform="translate(792 272)">
+        <animateTransform attributeName="transform" type="translate" values="792 272;792 272;792 246;792 246" keyTimes="0;0.35;0.52;1" dur="7s" repeatCount="indefinite"/>
+        <rect width="300" height="128" rx="12" fill="#e8eefb"/>
+        <rect x="18" y="18" width="264" height="52" rx="7" fill="#d5e0f6"/>
+        <rect x="18" y="82" width="164" height="9" rx="4.5" fill="#95a4c1"/>
+        <rect x="18" y="100" width="118" height="7" rx="3.5" fill="#bfcbe0"/>
+      </g>
+    </g>
+  </g>
+
+  <rect x="84" y="116" width="1032" height="314" rx="22" fill="none" stroke="#7ce8ed" stroke-opacity="0.35" stroke-width="2"/>
+  <g transform="translate(374 465)">
+    <rect width="452" height="66" rx="19" fill="#0b1c31" stroke="#4e7da1" stroke-opacity="0.72" filter="url(#shadow)"/>
+    <rect x="22" y="12" width="408" height="42" rx="11" fill="#112943" stroke="#75e5eb" stroke-opacity="0.18"/>
+    <g fill="url(#accent)">
+      <circle cx="192" cy="33" r="9"/>
+      <circle cx="230" cy="33" r="9"/>
+      <circle cx="268" cy="33" r="9"/>
+      <circle cx="306" cy="33" r="9"/>
+      <animateTransform attributeName="transform" type="translate" values="0 7;0 7;0 -9;0 -9;0 7;0 7" keyTimes="0;0.01;0.34;0.8;0.81;1" dur="7s" repeatCount="indefinite"/>
+    </g>
+    <path d="M116 17l0-1" stroke="#76e8ee" stroke-width="3" stroke-linecap="round" stroke-opacity="0.76"/>
+    <path d="M56 14v40m-10-11 10 11 10-11" fill="none" stroke="#76e8ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.76"/>
+  </g>
+  <text x="600" y="548" text-anchor="middle" fill="#7695b1" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">上滑：全部窗口总览 · 下滑：当前应用窗口 · 单击卡片回到窗口</text>
+</svg>

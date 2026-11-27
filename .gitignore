@@ -1,10 +1,73 @@
+# Build outputs
 /build/
 /out/
+/dist/
+/artifacts/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+CTestTestfile.cmake
+cmake_install.cmake
+build.ninja
+.ninja_*
+*.o
+*.obj
+*.a
+*.lib
+*.exp
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.map
+*.locked
+
+# Driver and signing artifacts
+driver/**/x64/
+driver/**/ARM64/
+*.sys
+*.cat
+*.cer
+*.pfx
+*.pvk
+*.spc
+
+# Test and runtime artifacts
+/Testing/
+/coverage/
+*.log
+*.etl
+*.dmp
+*.tmp
+*.bak
+
+# IDE and editor state
 /.vs/
+/.idea/
+/.vscode/*
+!/.vscode/extensions.json
+!/.vscode/settings.json
+!/.vscode/launch.json
+!/.vscode/tasks.json
 *.user
 *.suo
 *.VC.db
 *.VC.opendb
-*.log
-__pycache__/
+compile_commands.json
 
+# Local environments and caches
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.cache/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~

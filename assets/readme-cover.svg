@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="480" viewBox="0 0 1280 480" role="img" aria-labelledby="title desc">
+  <title id="title">Window to Mac - four-finger gestures for Windows</title>
+  <desc id="desc">A dark blue cover showing a Windows touchpad, four fingers, page sliding and a window overview.</desc>
+  <defs>
+    <linearGradient id="bg" x1="40" y1="20" x2="1230" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#061225"/>
+      <stop offset="0.55" stop-color="#0a2240"/>
+      <stop offset="1" stop-color="#07172c"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="760" y1="70" x2="1130" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8ffff5"/>
+      <stop offset="0.52" stop-color="#42dce9"/>
+      <stop offset="1" stop-color="#6a95ff"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0" cy="0" r="1" gradientTransform="translate(978 238) rotate(90) scale(330 420)">
+      <stop offset="0" stop-color="#2fd8ea" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#2fd8ea" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" fill="none" stroke="#8ab9e8" stroke-opacity="0.055"/>
+    </pattern>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#020816" flood-opacity="0.78"/>
+    </filter>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <clipPath id="screenClip">
+      <rect x="756" y="102" width="430" height="232" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1280" height="480" rx="30" fill="url(#bg)"/>
+  <rect width="1280" height="480" rx="30" fill="url(#grid)"/>
+  <circle cx="980" cy="240" r="330" fill="url(#halo)"/>
+
+  <g transform="translate(78 72)">
+    <rect width="279" height="34" rx="17" fill="#42dce9" fill-opacity="0.10" stroke="#71e7f0" stroke-opacity="0.30"/>
+    <circle cx="21" cy="17" r="5" fill="#6ff2eb"/>
+    <text x="36" y="22" fill="#b7e9f1" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="600" letter-spacing="1.6">WINDOWS PRECISION TOUCHPAD</text>
+  </g>
+
+  <text x="78" y="186" fill="#f4f9ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="56" font-weight="700" letter-spacing="-1">Window to</text>
+  <text x="78" y="249" fill="url(#cyan)" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="61" font-weight="800" letter-spacing="-1">Mac.</text>
+  <text x="80" y="294" fill="#c0d3e7" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20">把 macOS 式四指桌面体验，带回 Windows。</text>
+  <text x="80" y="326" fill="#7f9bb7" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">整屏切页 · 全部窗口总览 · 当前应用 Exposé</text>
+
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="600">
+    <rect x="80" y="363" width="104" height="34" rx="17" fill="#0d2e4d" stroke="#4ac6db" stroke-opacity="0.45"/>
+    <text x="132" y="385" text-anchor="middle" fill="#b9f4f5">PAGE SLIDE</text>
+    <rect x="194" y="363" width="148" height="34" rx="17" fill="#0d2e4d" stroke="#729eff" stroke-opacity="0.42"/>
+    <text x="268" y="385" text-anchor="middle" fill="#c8d8ff">WINDOW OVERVIEW</text>
+    <rect x="352" y="363" width="153" height="34" rx="17" fill="#0d2e4d" stroke="#7de5e7" stroke-opacity="0.32"/>
+    <text x="428.5" y="385" text-anchor="middle" fill="#b9e5ea">NO VIRTUAL DESKTOP</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="736" y="82" width="470" height="272" rx="28" fill="#08182d" stroke="#3f678a" stroke-opacity="0.62" stroke-width="2"/>
+    <rect x="756" y="102" width="430" height="232" rx="16" fill="#102e4e"/>
+    <g clip-path="url(#screenClip)">
+      <rect x="756" y="102" width="430" height="232" fill="#0d2645"/>
+      <rect x="781" y="126" width="380" height="27" rx="8" fill="#163b60"/>
+      <circle cx="798" cy="139" r="4" fill="#ff7f85"/>
+      <circle cx="812" cy="139" r="4" fill="#f4c55f"/>
+      <circle cx="826" cy="139" r="4" fill="#63dda4"/>
+      <rect x="781" y="173" width="175" height="135" rx="13" fill="#e5f4ff" fill-opacity="0.94"/>
+      <rect x="973" y="173" width="188" height="61" rx="13" fill="#1e5c81"/>
+      <rect x="973" y="247" width="188" height="61" rx="13" fill="#315c91"/>
+      <text x="803" y="201" fill="#123554" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">WINDOW 01</text>
+      <text x="995" y="201" fill="#bcecff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">WINDOW 02</text>
+      <text x="995" y="275" fill="#d7e4ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">WINDOW 03</text>
+    </g>
+    <rect x="756" y="102" width="430" height="232" rx="16" fill="none" stroke="#74e4ed" stroke-opacity="0.44" stroke-width="2"/>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="818" y="378" width="304" height="72" rx="20" fill="#0b1b31" stroke="#5682aa" stroke-opacity="0.72"/>
+    <rect x="838" y="391" width="264" height="46" rx="12" fill="#102743" stroke="#70dce6" stroke-opacity="0.20"/>
+  </g>
+  <g fill="url(#cyan)" filter="url(#glow)" opacity="0.75">
+    <circle cx="888" cy="414" r="12"/>
+    <circle cx="924" cy="414" r="12"/>
+    <circle cx="960" cy="414" r="12"/>
+    <circle cx="996" cy="414" r="12"/>
+  </g>
+  <g fill="url(#cyan)">
+    <circle cx="888" cy="414" r="9"/>
+    <circle cx="924" cy="414" r="9"/>
+    <circle cx="960" cy="414" r="9"/>
+    <circle cx="996" cy="414" r="9"/>
+  </g>
+  <path d="M1038 414h28m-8-8 8 8-8 8" fill="none" stroke="#7eeaf0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1120" cy="395" r="9" fill="#7498ff" fill-opacity="0.75"/>
+  <circle cx="1164" cy="438" r="5" fill="#7ff6ef" fill-opacity="0.75"/>
+</svg>
