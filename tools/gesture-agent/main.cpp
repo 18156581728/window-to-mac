@@ -315,7 +315,7 @@ bool SettingsWindow::create(HINSTANCE instance) {
         0,
         0,
         scale(760),
-        scale(574)};
+        scale(600)};
     AdjustWindowRectExForDpi(
         &windowBounds,
         windowStyle,
@@ -431,8 +431,8 @@ void SettingsWindow::refresh() {
     SetWindowTextW(
         state_.masterDescription,
         settings.enabled
-            ? L"后台服务运行中，手势会随触控板输入即时响应"
-            : L"手势已暂停，重新开启后立即恢复");
+            ? L"后台服务运行中，正在响应触控板输入"
+            : L"手势已暂停，开启后立即恢复");
     InvalidateRect(state_.window, nullptr, FALSE);
 }
 
@@ -480,7 +480,10 @@ int SettingsWindow::scale(int value) const noexcept {
 }
 
 void SettingsWindow::createFonts() {
-    const auto createFont = [&](int pixelHeight, int weight) {
+    const auto createFont = [&](
+                                int pixelHeight,
+                                int weight,
+                                const wchar_t* family) {
         return CreateFontW(
             -scale(pixelHeight),
             0,
@@ -495,7 +498,7 @@ void SettingsWindow::createFonts() {
             CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY,
             DEFAULT_PITCH | FF_DONTCARE,
-            L"Segoe UI");
+            family);
     };
     if (state_.titleFont) {
         DeleteObject(state_.titleFont);
@@ -512,11 +515,16 @@ void SettingsWindow::createFonts() {
     if (state_.buttonFont) {
         DeleteObject(state_.buttonFont);
     }
-    state_.titleFont = createFont(27, FW_SEMIBOLD);
-    state_.sectionFont = createFont(19, FW_SEMIBOLD);
-    state_.bodyFont = createFont(16, FW_SEMIBOLD);
-    state_.smallFont = createFont(13, FW_NORMAL);
-    state_.buttonFont = createFont(14, FW_SEMIBOLD);
+    state_.titleFont =
+        createFont(25, FW_SEMIBOLD, L"Segoe UI Variable Display");
+    state_.sectionFont =
+        createFont(13, FW_SEMIBOLD, L"Microsoft YaHei UI");
+    state_.bodyFont =
+        createFont(16, FW_SEMIBOLD, L"Microsoft YaHei UI");
+    state_.smallFont =
+        createFont(13, FW_NORMAL, L"Microsoft YaHei UI");
+    state_.buttonFont =
+        createFont(14, FW_SEMIBOLD, L"Microsoft YaHei UI");
 }
 
 void SettingsWindow::applyFonts() {
@@ -533,12 +541,12 @@ void SettingsWindow::applyFonts() {
     setFont(state_.title, state_.titleFont);
     setFont(state_.subtitle, state_.smallFont);
     for (const auto control : {
-             state_.masterTitle,
              state_.featuresTitle,
              state_.launchTitle}) {
         setFont(control, state_.sectionFont);
     }
     for (const auto control : {
+             state_.masterTitle,
              state_.pageSlideTitle,
              state_.overviewTitle,
              state_.autoStartTitle,
@@ -584,26 +592,26 @@ void SettingsWindow::layoutControls(HWND window) {
     place(state_.enableCheckbox, 670, 98, 48, 28);
 
     place(state_.featuresTitle, 44, 167, 300, 26);
-    place(state_.pageSlideTitle, 44, 199, 560, 24);
-    place(state_.pageSlideDescription, 44, 224, 570, 22);
-    place(state_.pageSlideCheckbox, 670, 202, 48, 28);
-    place(state_.overviewTitle, 44, 246, 560, 24);
-    place(state_.overviewDescription, 44, 271, 570, 22);
-    place(state_.overviewCheckbox, 670, 249, 48, 28);
+    place(state_.pageSlideTitle, 44, 205, 560, 24);
+    place(state_.pageSlideDescription, 44, 230, 570, 22);
+    place(state_.pageSlideCheckbox, 670, 208, 48, 28);
+    place(state_.overviewTitle, 44, 262, 560, 24);
+    place(state_.overviewDescription, 44, 287, 570, 22);
+    place(state_.overviewCheckbox, 670, 265, 48, 28);
 
-    place(state_.launchTitle, 44, 315, 300, 26);
-    place(state_.autoStartTitle, 44, 344, 500, 24);
-    place(state_.launchDescription, 44, 369, 570, 22);
-    place(state_.autoStartCheckbox, 670, 348, 48, 28);
-    place(state_.conflictTitle, 44, 393, 500, 22);
-    place(state_.conflictDescription, 44, 417, 500, 22);
-    place(state_.windowsSettingsButton, 574, 391, 138, 36);
+    place(state_.launchTitle, 44, 340, 300, 22);
+    place(state_.autoStartTitle, 44, 374, 500, 24);
+    place(state_.launchDescription, 44, 399, 570, 22);
+    place(state_.autoStartCheckbox, 670, 378, 48, 28);
+    place(state_.conflictTitle, 44, 424, 500, 24);
+    place(state_.conflictDescription, 44, 448, 500, 22);
+    place(state_.windowsSettingsButton, 574, 422, 138, 36);
 
-    place(state_.tip, 56, 471, 650, 24);
-    place(state_.previewPageButton, 28, 522, 104, 36);
-    place(state_.previewOverviewButton, 142, 522, 104, 36);
-    place(state_.footerHint, 258, 529, 310, 22);
-    place(state_.closeButton, 632, 522, 100, 36);
+    place(state_.tip, 56, 501, 650, 24);
+    place(state_.previewPageButton, 28, 552, 104, 36);
+    place(state_.previewOverviewButton, 142, 552, 104, 36);
+    place(state_.footerHint, 258, 559, 310, 22);
+    place(state_.closeButton, 632, 552, 100, 36);
 }
 
 void SettingsWindow::createControls(HWND window) {
@@ -657,26 +665,27 @@ void SettingsWindow::createControls(HWND window) {
     };
 
     state_.title = createStatic(L"Window to Mac");
-    state_.subtitle = createStatic(L"Precision Touchpad 四指手势控制中心");
+    state_.subtitle = createStatic(L"四指触控板手势控制中心");
     state_.masterTitle = createStatic(L"四指手势");
     state_.masterDescription = createStatic(L"");
     state_.featuresTitle = createStatic(L"手势功能");
     state_.pageSlideTitle = createStatic(L"整屏页面切换");
     state_.pageSlideDescription =
-        createStatic(L"四指左右滑，在最大化或全屏应用之间切换");
+        createStatic(L"四指左右滑动，在应用页面之间切换");
     state_.overviewTitle = createStatic(L"窗口总览");
     state_.overviewDescription =
-        createStatic(L"四指上滑查看全部窗口，下滑查看当前应用");
+        createStatic(L"四指上滑查看全部窗口，下滑聚焦当前应用");
     state_.launchTitle = createStatic(L"启动与系统");
     state_.autoStartTitle = createStatic(L"登录后自动启动");
     state_.launchDescription =
-        createStatic(L"登录 Windows 后自动恢复后台手势服务");
-    state_.conflictTitle = createStatic(L"系统四指手势可能抢占输入");
+        createStatic(L"登录 Windows 后自动恢复后台服务");
+    state_.conflictTitle = createStatic(L"避免与系统手势冲突");
     state_.conflictDescription =
-        createStatic(L"建议在触摸板设置中将系统四指手势设为“无”");
+        createStatic(L"请在触摸板设置中将四指手势设为“无”");
     state_.tip = createStatic(
-        L"自动保存设置。关闭窗口后，手势服务仍会在后台继续运行。");
-    state_.footerHint = createStatic(L"可先在桌面打开两个应用再测试。");
+        L"设置会自动保存；关闭窗口后服务仍在后台运行。");
+    state_.footerHint =
+        createStatic(L"先在桌面打开两个应用，再测试完整效果。");
 
     state_.enableCheckbox = createSwitch(L"启用四指手势", kControlEnable);
     state_.pageSlideCheckbox =
@@ -821,65 +830,42 @@ void SettingsWindow::paintBackground(HDC device) {
         scale(24),
         scale(78),
         scale(736),
-        scale(146)};
+        scale(150)};
     RECT featuresCard{
         scale(24),
-        scale(158),
+        scale(162),
         scale(736),
-        scale(294)};
+        scale(318)};
     RECT launchCard{
         scale(24),
-        scale(306),
+        scale(330),
         scale(736),
-        scale(448)};
+        scale(478)};
     for (const auto& card : {masterCard, featuresCard, launchCard}) {
         rounded(card, kCardBackground, kCardBorder, scale(12));
     }
-    divider(44, 194, 716);
-    divider(44, 342, 716);
-
-    const auto accentBrush = CreateSolidBrush(kAccent);
-    const auto oldAccentBrush = SelectObject(device, accentBrush);
-    const auto oldAccentPen = SelectObject(device, noPen);
-    RoundRect(
-        device,
-        scale(44),
-        scale(173),
-        scale(47),
-        scale(188),
-        scale(3),
-        scale(3));
-    RoundRect(
-        device,
-        scale(44),
-        scale(321),
-        scale(47),
-        scale(336),
-        scale(3),
-        scale(3));
-    SelectObject(device, oldAccentPen);
-    SelectObject(device, oldAccentBrush);
-    DeleteObject(accentBrush);
+    divider(44, 198, 716);
+    divider(44, 366, 716);
 
     RECT tipCard{
         scale(24),
-        scale(460),
+        scale(490),
         scale(736),
-        scale(508)};
+        scale(538)};
     rounded(tipCard, kTipBackground, kTipBorder, scale(10));
     const auto tipBrush = CreateSolidBrush(kAccent);
     const auto oldTipBrush = SelectObject(device, tipBrush);
     const auto oldTipPen = SelectObject(device, noPen);
-    Ellipse(device, scale(40), scale(472), scale(58), scale(490));
+    Ellipse(device, scale(40), scale(502), scale(58), scale(520));
     SelectObject(device, oldTipPen);
     SelectObject(device, oldTipBrush);
     DeleteObject(tipBrush);
     SetTextColor(device, RGB(255, 255, 255));
     RECT infoIcon{
         scale(40),
-        scale(471),
+        scale(501),
         scale(58),
-        scale(491)};
+        scale(521)};
     DrawTextW(
         device,
         L"i",
@@ -1148,6 +1134,8 @@ LRESULT SettingsWindow::handle(
         SetBkColor(device, background);
         const auto muted =
             control == state_.subtitle ||
+            control == state_.featuresTitle ||
+            control == state_.launchTitle ||
             control == state_.masterDescription ||
             control == state_.pageSlideDescription ||
             control == state_.overviewDescription ||
