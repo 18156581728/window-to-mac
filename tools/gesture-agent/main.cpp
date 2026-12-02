@@ -47,8 +47,20 @@ constexpr int kControlWindowsSettings = 3005;
 constexpr int kControlPreviewOverview = 3006;
 constexpr int kControlClose = 3007;
 constexpr int kControlPreviewPage = 3008;
-constexpr int kControlStatus = 3101;
-constexpr int kControlHint = 3102;
+constexpr COLORREF kWindowBackground = RGB(244, 247, 251);
+constexpr COLORREF kCardBackground = RGB(255, 255, 255);
+constexpr COLORREF kCardBorder = RGB(226, 232, 240);
+constexpr COLORREF kPrimaryText = RGB(24, 33, 48);
+constexpr COLORREF kSecondaryText = RGB(100, 116, 139);
+constexpr COLORREF kAccent = RGB(37, 99, 235);
+constexpr COLORREF kAccentHover = RGB(29, 78, 216);
+constexpr COLORREF kSwitchOff = RGB(203, 213, 225);
+constexpr COLORREF kSuccess = RGB(22, 163, 74);
+constexpr COLORREF kSuccessBackground = RGB(236, 253, 245);
+constexpr COLORREF kWarning = RGB(217, 119, 6);
+constexpr COLORREF kWarningBackground = RGB(255, 247, 237);
+constexpr COLORREF kTipBackground = RGB(239, 246, 255);
+constexpr COLORREF kTipBorder = RGB(191, 219, 254);
 
 constexpr double kPanelWidthMm = 117.0;
 constexpr double kPanelHeightMm = 72.0;
@@ -114,12 +126,35 @@ struct SettingsWindowState {
     HWND pageSlideCheckbox{};
     HWND overviewCheckbox{};
     HWND autoStartCheckbox{};
-    HWND status{};
-    HWND hint{};
+    HWND title{};
+    HWND subtitle{};
+    HWND masterTitle{};
+    HWND masterDescription{};
+    HWND featuresTitle{};
+    HWND pageSlideTitle{};
+    HWND pageSlideDescription{};
+    HWND overviewTitle{};
+    HWND overviewDescription{};
+    HWND launchTitle{};
+    HWND autoStartTitle{};
+    HWND launchDescription{};
+    HWND conflictTitle{};
+    HWND conflictDescription{};
+    HWND tip{};
+    HWND footerHint{};
+    HWND windowsSettingsButton{};
+    HWND previewPageButton{};
+    HWND previewOverviewButton{};
+    HWND closeButton{};
     HFONT titleFont{};
     HFONT bodyFont{};
     HFONT smallFont{};
+    HFONT sectionFont{};
+    HFONT buttonFont{};
     HBRUSH backgroundBrush{};
+    HBRUSH cardBrush{};
+    HBRUSH tipBrush{};
+    UINT dpi{96};
 };
 
 class SettingsWindow {
@@ -136,8 +171,16 @@ private:
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     LRESULT handle(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     void createFonts();
+    void applyFonts();
     void createControls(HWND window);
+    void layoutControls(HWND window);
+    void paint(HWND window);
+    void paintBackground(HDC device);
+    void drawOwnerItem(const DRAWITEMSTRUCT& item);
+    void drawSwitch(const DRAWITEMSTRUCT& item);
+    void drawButton(const DRAWITEMSTRUCT& item);
     void onCommand(int command);
+    [[nodiscard]] int scale(int value) const noexcept;
 
     Runtime& runtime_;
     SettingsWindowState state_{};
@@ -239,6 +282,10 @@ SettingsWindow::~SettingsWindow() {
 
 bool SettingsWindow::create(HINSTANCE instance) {
     instance_ = instance;
+    state_.dpi = GetDpiForSystem();
+    if (state_.dpi == 0) {
+        state_.dpi = 96;
+    }
     const auto windowClass = L"PtpGestureAgentSettingsWindow";
     WNDCLASSEXW definition{};
     definition.cbSize = sizeof(definition);
@@ -258,16 +305,32 @@ bool SettingsWindow::create(HINSTANCE instance) {
     }
 
     state_.owner = this;
-    state_.backgroundBrush = CreateSolidBrush(RGB(250, 251, 253));
+    state_.backgroundBrush = CreateSolidBrush(kWindowBackground);
+    state_.cardBrush = CreateSolidBrush(kCardBackground);
+    state_.tipBrush = CreateSolidBrush(kTipBackground);
+    constexpr DWORD windowStyle =
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    constexpr DWORD windowExStyle = WS_EX_APPWINDOW;
+    RECT windowBounds{
+        0,
+        0,
+        scale(760),
+        scale(574)};
+    AdjustWindowRectExForDpi(
+        &windowBounds,
+        windowStyle,
+        FALSE,
+        windowExStyle,
+        state_.dpi);
     state_.window = CreateWindowExW(
-        WS_EX_APPWINDOW,
+        windowExStyle,
         windowClass,
-        L"四指手势设置",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+        L"Window to Mac",
+        windowStyle,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
-        680,
-        520,
+        windowBounds.right - windowBounds.left,
+        windowBounds.bottom - windowBounds.top,
         nullptr,
         nullptr,
         instance,
@@ -284,7 +347,11 @@ bool SettingsWindow::create(HINSTANCE instance) {
         state_.window,
         WM_SETICON,
         ICON_BIG,
-        reinterpret_cast<LPARAM>(loadAppIcon(instance, 32)));
+        reinterpret_cast<LPARAM>(loadAppIcon(instance, 48)));
+    const auto windowDpi = GetDpiForWindow(state_.window);
+    if (windowDpi != 0) {
+        state_.dpi = windowDpi;
+    }
     createFonts();
     createControls(state_.window);
     refresh();
@@ -351,11 +418,22 @@ void SettingsWindow::refresh() {
         settings.autoStart ? BST_CHECKED : BST_UNCHECKED);
     EnableWindow(state_.pageSlideCheckbox, settings.enabled);
     EnableWindow(state_.overviewCheckbox, settings.enabled);
+    EnableWindow(state_.pageSlideTitle, settings.enabled);
+    EnableWindow(state_.pageSlideDescription, settings.enabled);
+    EnableWindow(state_.overviewTitle, settings.enabled);
+    EnableWindow(state_.overviewDescription, settings.enabled);
+    EnableWindow(
+        state_.previewPageButton,
+        settings.enabled && settings.pageSlide);
+    EnableWindow(
+        state_.previewOverviewButton,
+        settings.enabled && settings.windowOverview);
     SetWindowTextW(
-        state_.status,
+        state_.masterDescription,
         settings.enabled
-            ? L"四指手势正在后台运行"
-            : L"四指手势已暂停");
+            ? L"后台服务运行中，手势会随触控板输入即时响应"
+            : L"手势已暂停，重新开启后立即恢复");
+    InvalidateRect(state_.window, nullptr, FALSE);
 }
 
 void SettingsWindow::destroy() {
@@ -375,157 +453,613 @@ void SettingsWindow::destroy() {
         DeleteObject(state_.smallFont);
         state_.smallFont = nullptr;
     }
+    if (state_.sectionFont) {
+        DeleteObject(state_.sectionFont);
+        state_.sectionFont = nullptr;
+    }
+    if (state_.buttonFont) {
+        DeleteObject(state_.buttonFont);
+        state_.buttonFont = nullptr;
+    }
     if (state_.backgroundBrush) {
         DeleteObject(state_.backgroundBrush);
         state_.backgroundBrush = nullptr;
     }
+    if (state_.cardBrush) {
+        DeleteObject(state_.cardBrush);
+        state_.cardBrush = nullptr;
+    }
+    if (state_.tipBrush) {
+        DeleteObject(state_.tipBrush);
+        state_.tipBrush = nullptr;
+    }
+}
+
+int SettingsWindow::scale(int value) const noexcept {
+    return MulDiv(value, static_cast<int>(state_.dpi), 96);
 }
 
 void SettingsWindow::createFonts() {
-    state_.titleFont = CreateFontW(
-        -28, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    state_.bodyFont = CreateFontW(
-        -19, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    state_.smallFont = CreateFontW(
-        -17, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    const auto createFont = [&](int pixelHeight, int weight) {
+        return CreateFontW(
+            -scale(pixelHeight),
+            0,
+            0,
+            0,
+            weight,
+            FALSE,
+            FALSE,
+            FALSE,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
+            DEFAULT_PITCH | FF_DONTCARE,
+            L"Segoe UI");
+    };
+    if (state_.titleFont) {
+        DeleteObject(state_.titleFont);
+    }
+    if (state_.sectionFont) {
+        DeleteObject(state_.sectionFont);
+    }
+    if (state_.bodyFont) {
+        DeleteObject(state_.bodyFont);
+    }
+    if (state_.smallFont) {
+        DeleteObject(state_.smallFont);
+    }
+    if (state_.buttonFont) {
+        DeleteObject(state_.buttonFont);
+    }
+    state_.titleFont = createFont(27, FW_SEMIBOLD);
+    state_.sectionFont = createFont(19, FW_SEMIBOLD);
+    state_.bodyFont = createFont(16, FW_SEMIBOLD);
+    state_.smallFont = createFont(13, FW_NORMAL);
+    state_.buttonFont = createFont(14, FW_SEMIBOLD);
+}
+
+void SettingsWindow::applyFonts() {
+    const auto setFont = [&](HWND control, HFONT font) {
+        if (control) {
+            SendMessageW(
+                control,
+                WM_SETFONT,
+                reinterpret_cast<WPARAM>(font),
+                TRUE);
+        }
+    };
+
+    setFont(state_.title, state_.titleFont);
+    setFont(state_.subtitle, state_.smallFont);
+    for (const auto control : {
+             state_.masterTitle,
+             state_.featuresTitle,
+             state_.launchTitle}) {
+        setFont(control, state_.sectionFont);
+    }
+    for (const auto control : {
+             state_.pageSlideTitle,
+             state_.overviewTitle,
+             state_.autoStartTitle,
+             state_.conflictTitle}) {
+        setFont(control, state_.bodyFont);
+    }
+    for (const auto control : {
+             state_.masterDescription,
+             state_.pageSlideDescription,
+             state_.overviewDescription,
+             state_.launchDescription,
+             state_.conflictDescription,
+             state_.tip,
+             state_.footerHint}) {
+        setFont(control, state_.smallFont);
+    }
+    for (const auto control : {
+             state_.windowsSettingsButton,
+             state_.previewPageButton,
+             state_.previewOverviewButton,
+             state_.closeButton}) {
+        setFont(control, state_.buttonFont);
+    }
+}
+
+void SettingsWindow::layoutControls(HWND window) {
+    const auto place = [&](HWND control, int x, int y, int width, int height) {
+        if (control) {
+            MoveWindow(
+                control,
+                scale(x),
+                scale(y),
+                scale(width),
+                scale(height),
+                TRUE);
+        }
+    };
+
+    place(state_.title, 74, 10, 420, 42);
+    place(state_.subtitle, 75, 47, 470, 24);
+    place(state_.masterTitle, 44, 87, 380, 28);
+    place(state_.masterDescription, 44, 116, 570, 24);
+    place(state_.enableCheckbox, 670, 98, 48, 28);
+
+    place(state_.featuresTitle, 44, 167, 300, 26);
+    place(state_.pageSlideTitle, 44, 199, 560, 24);
+    place(state_.pageSlideDescription, 44, 224, 570, 22);
+    place(state_.pageSlideCheckbox, 670, 202, 48, 28);
+    place(state_.overviewTitle, 44, 246, 560, 24);
+    place(state_.overviewDescription, 44, 271, 570, 22);
+    place(state_.overviewCheckbox, 670, 249, 48, 28);
+
+    place(state_.launchTitle, 44, 315, 300, 26);
+    place(state_.autoStartTitle, 44, 344, 500, 24);
+    place(state_.launchDescription, 44, 369, 570, 22);
+    place(state_.autoStartCheckbox, 670, 348, 48, 28);
+    place(state_.conflictTitle, 44, 393, 500, 22);
+    place(state_.conflictDescription, 44, 417, 500, 22);
+    place(state_.windowsSettingsButton, 574, 391, 138, 36);
+
+    place(state_.tip, 56, 471, 650, 24);
+    place(state_.previewPageButton, 28, 522, 104, 36);
+    place(state_.previewOverviewButton, 142, 522, 104, 36);
+    place(state_.footerHint, 258, 529, 310, 22);
+    place(state_.closeButton, 632, 522, 100, 36);
 }
 
 void SettingsWindow::createControls(HWND window) {
-    const auto createStatic = [&](const wchar_t* text, int x, int y, int width, int height) {
+    const auto createStatic = [&](
+                                  const wchar_t* text,
+                                  DWORD additionalStyle = SS_LEFT) {
         return CreateWindowExW(
             0,
             L"STATIC",
             text,
-            WS_CHILD | WS_VISIBLE,
-            x,
-            y,
-            width,
-            height,
+            WS_CHILD | WS_VISIBLE | SS_NOPREFIX | additionalStyle,
+            0,
+            0,
+            0,
+            0,
             window,
             nullptr,
             instance_,
             nullptr);
     };
+    const auto createSwitch = [&](const wchar_t* accessibleName, int id) {
+        return CreateWindowExW(
+            0,
+            L"BUTTON",
+            accessibleName,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                BS_AUTOCHECKBOX | BS_OWNERDRAW,
+            0,
+            0,
+            0,
+            0,
+            window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+            instance_,
+            nullptr);
+    };
+    const auto createButton = [&](const wchar_t* text, int id) {
+        return CreateWindowExW(
+            0,
+            L"BUTTON",
+            text,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+            0,
+            0,
+            0,
+            0,
+            window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+            instance_,
+            nullptr);
+    };
 
-    auto title = createStatic(L"四指手势", 30, 22, 360, 42);
-    SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(state_.titleFont), TRUE);
-    auto subtitle = createStatic(
-        L"整屏页面切换与 Windows 窗口总览",
-        31,
-        63,
-        450,
-        26);
-    SendMessageW(subtitle, WM_SETFONT, reinterpret_cast<WPARAM>(state_.smallFont), TRUE);
+    state_.title = createStatic(L"Window to Mac");
+    state_.subtitle = createStatic(L"Precision Touchpad 四指手势控制中心");
+    state_.masterTitle = createStatic(L"四指手势");
+    state_.masterDescription = createStatic(L"");
+    state_.featuresTitle = createStatic(L"手势功能");
+    state_.pageSlideTitle = createStatic(L"整屏页面切换");
+    state_.pageSlideDescription =
+        createStatic(L"四指左右滑，在最大化或全屏应用之间切换");
+    state_.overviewTitle = createStatic(L"窗口总览");
+    state_.overviewDescription =
+        createStatic(L"四指上滑查看全部窗口，下滑查看当前应用");
+    state_.launchTitle = createStatic(L"启动与系统");
+    state_.autoStartTitle = createStatic(L"登录后自动启动");
+    state_.launchDescription =
+        createStatic(L"登录 Windows 后自动恢复后台手势服务");
+    state_.conflictTitle = createStatic(L"系统四指手势可能抢占输入");
+    state_.conflictDescription =
+        createStatic(L"建议在触摸板设置中将系统四指手势设为“无”");
+    state_.tip = createStatic(
+        L"自动保存设置。关闭窗口后，手势服务仍会在后台继续运行。");
+    state_.footerHint = createStatic(L"可先在桌面打开两个应用再测试。");
 
-    state_.status = createStatic(L"", 31, 103, 430, 28);
-    SendMessageW(
-        state_.status,
-        WM_SETFONT,
-        reinterpret_cast<WPARAM>(state_.bodyFont),
-        TRUE);
+    state_.enableCheckbox = createSwitch(L"启用四指手势", kControlEnable);
+    state_.pageSlideCheckbox =
+        createSwitch(L"启用整屏页面切换", kControlPageSlide);
+    state_.overviewCheckbox =
+        createSwitch(L"启用窗口总览", kControlOverview);
+    state_.autoStartCheckbox =
+        createSwitch(L"登录 Windows 后自动启动", kControlAutoStart);
 
-    state_.enableCheckbox = CreateWindowExW(
-        0, L"BUTTON", L"启用四指手势",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-        32, 148, 350, 30, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlEnable)),
-        instance_, nullptr);
-    state_.pageSlideCheckbox = CreateWindowExW(
-        0, L"BUTTON", L"四指左右滑：整屏切换应用页面",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-        52, 188, 430, 30, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlPageSlide)),
-        instance_, nullptr);
-    state_.overviewCheckbox = CreateWindowExW(
-        0, L"BUTTON", L"四指上滑：窗口总览    四指下滑：当前应用窗口",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-        52, 226, 470, 30, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlOverview)),
-        instance_, nullptr);
-    state_.autoStartCheckbox = CreateWindowExW(
-        0, L"BUTTON", L"登录 Windows 后自动启动",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-        32, 266, 380, 30, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlAutoStart)),
-        instance_, nullptr);
-    for (const auto checkbox : {
-             state_.enableCheckbox,
-             state_.pageSlideCheckbox,
-             state_.overviewCheckbox,
-             state_.autoStartCheckbox}) {
-        SendMessageW(
-            checkbox,
-            WM_SETFONT,
-            reinterpret_cast<WPARAM>(state_.bodyFont),
-            TRUE);
+    state_.windowsSettingsButton =
+        createButton(L"打开触摸板设置", kControlWindowsSettings);
+    state_.previewPageButton =
+        createButton(L"测试切页", kControlPreviewPage);
+    state_.previewOverviewButton =
+        createButton(L"测试总览", kControlPreviewOverview);
+    state_.closeButton = createButton(L"完成", kControlClose);
+
+    applyFonts();
+    layoutControls(window);
+}
+
+void SettingsWindow::paint(HWND window) {
+    PAINTSTRUCT paintState{};
+    const auto device = BeginPaint(window, &paintState);
+    RECT client{};
+    GetClientRect(window, &client);
+
+    const auto memory = CreateCompatibleDC(device);
+    const auto bitmap = memory
+        ? CreateCompatibleBitmap(device, client.right, client.bottom)
+        : nullptr;
+    const auto previousBitmap = bitmap ? SelectObject(memory, bitmap) : nullptr;
+    if (memory && bitmap) {
+        paintBackground(memory);
+        BitBlt(
+            device,
+            0,
+            0,
+            client.right,
+            client.bottom,
+            memory,
+            0,
+            0,
+            SRCCOPY);
+        SelectObject(memory, previousBitmap);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+    }
+    EndPaint(window, &paintState);
+}
+
+void SettingsWindow::paintBackground(HDC device) {
+    RECT client{};
+    GetClientRect(state_.window, &client);
+    FillRect(device, &client, state_.backgroundBrush);
+    SetBkMode(device, TRANSPARENT);
+
+    const auto rounded = [&](
+                             RECT rect,
+                             COLORREF fill,
+                             COLORREF border,
+                             int radius) {
+        const auto brush = CreateSolidBrush(fill);
+        const auto pen = CreatePen(PS_SOLID, 1, border);
+        const auto oldBrush = SelectObject(device, brush);
+        const auto oldPen = SelectObject(device, pen);
+        RoundRect(
+            device,
+            rect.left,
+            rect.top,
+            rect.right,
+            rect.bottom,
+            radius,
+            radius);
+        SelectObject(device, oldPen);
+        SelectObject(device, oldBrush);
+        DeleteObject(pen);
+        DeleteObject(brush);
+    };
+    const auto divider = [&](int left, int top, int right) {
+        const auto pen = CreatePen(PS_SOLID, 1, kCardBorder);
+        const auto oldPen = SelectObject(device, pen);
+        MoveToEx(device, scale(left), scale(top), nullptr);
+        LineTo(device, scale(right), scale(top));
+        SelectObject(device, oldPen);
+        DeleteObject(pen);
+    };
+
+    const auto icon = loadAppIcon(instance_, scale(44));
+    if (icon) {
+        DrawIconEx(
+            device,
+            scale(25),
+            scale(12),
+            icon,
+            scale(38),
+            scale(38),
+            0,
+            nullptr,
+            DI_NORMAL);
     }
 
-    state_.hint = createStatic(
-        L"提示：为避免 Windows 自己响应四指手势，请在\n"
-        L"设置 > 蓝牙和设备 > 触摸板 > 三指和四指手势中，\n"
-        L"将四指手势设为“无”。",
-        32,
-        306,
-        480,
-        74);
-    SendMessageW(state_.hint, WM_SETFONT, reinterpret_cast<WPARAM>(state_.smallFont), TRUE);
+    const auto& settings = runtime_.settings();
+    const auto statusBackground =
+        settings.enabled ? kSuccessBackground : kWarningBackground;
+    const auto statusColor = settings.enabled ? kSuccess : kWarning;
+    RECT status{
+        scale(620),
+        scale(21),
+        scale(730),
+        scale(51)};
+    rounded(status, statusBackground, statusBackground, scale(15));
 
-    auto windowsSettings = CreateWindowExW(
-        0, L"BUTTON", L"打开 Windows 触摸板设置",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-        24, 414, 226, 34, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlWindowsSettings)),
-        instance_, nullptr);
-    auto preview = CreateWindowExW(
-        0, L"BUTTON", L"测试整屏切页",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-        258, 414, 130, 34, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlPreviewPage)),
-        instance_, nullptr);
-    auto overview = CreateWindowExW(
-        0, L"BUTTON", L"测试窗口总览",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-        396, 414, 130, 34, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlPreviewOverview)),
-        instance_, nullptr);
-    auto close = CreateWindowExW(
-        0, L"BUTTON", L"关闭",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-        534, 414, 96, 34, window,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kControlClose)),
-        instance_, nullptr);
-    for (const auto button : {windowsSettings, preview, overview, close}) {
-        SendMessageW(
-            button,
-            WM_SETFONT,
-            reinterpret_cast<WPARAM>(state_.bodyFont),
-            TRUE);
+    const auto dotBrush = CreateSolidBrush(statusColor);
+    const auto oldDotBrush = SelectObject(device, dotBrush);
+    const auto noPen = GetStockObject(NULL_PEN);
+    const auto oldDotPen = SelectObject(device, noPen);
+    Ellipse(
+        device,
+        scale(636),
+        scale(33),
+        scale(644),
+        scale(41));
+    SelectObject(device, oldDotPen);
+    SelectObject(device, oldDotBrush);
+    DeleteObject(dotBrush);
+    SetTextColor(device, statusColor);
+    const auto oldFont = SelectObject(device, state_.smallFont);
+    RECT statusText{
+        scale(650),
+        scale(21),
+        scale(718),
+        scale(51)};
+    DrawTextW(
+        device,
+        settings.enabled ? L"运行中" : L"已暂停",
+        -1,
+        &statusText,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    RECT masterCard{
+        scale(24),
+        scale(78),
+        scale(736),
+        scale(146)};
+    RECT featuresCard{
+        scale(24),
+        scale(158),
+        scale(736),
+        scale(294)};
+    RECT launchCard{
+        scale(24),
+        scale(306),
+        scale(736),
+        scale(448)};
+    for (const auto& card : {masterCard, featuresCard, launchCard}) {
+        rounded(card, kCardBackground, kCardBorder, scale(12));
+    }
+    divider(44, 194, 716);
+    divider(44, 342, 716);
+
+    const auto accentBrush = CreateSolidBrush(kAccent);
+    const auto oldAccentBrush = SelectObject(device, accentBrush);
+    const auto oldAccentPen = SelectObject(device, noPen);
+    RoundRect(
+        device,
+        scale(44),
+        scale(173),
+        scale(47),
+        scale(188),
+        scale(3),
+        scale(3));
+    RoundRect(
+        device,
+        scale(44),
+        scale(321),
+        scale(47),
+        scale(336),
+        scale(3),
+        scale(3));
+    SelectObject(device, oldAccentPen);
+    SelectObject(device, oldAccentBrush);
+    DeleteObject(accentBrush);
+
+    RECT tipCard{
+        scale(24),
+        scale(460),
+        scale(736),
+        scale(508)};
+    rounded(tipCard, kTipBackground, kTipBorder, scale(10));
+    const auto tipBrush = CreateSolidBrush(kAccent);
+    const auto oldTipBrush = SelectObject(device, tipBrush);
+    const auto oldTipPen = SelectObject(device, noPen);
+    Ellipse(device, scale(40), scale(472), scale(58), scale(490));
+    SelectObject(device, oldTipPen);
+    SelectObject(device, oldTipBrush);
+    DeleteObject(tipBrush);
+    SetTextColor(device, RGB(255, 255, 255));
+    RECT infoIcon{
+        scale(40),
+        scale(471),
+        scale(58),
+        scale(491)};
+    DrawTextW(
+        device,
+        L"i",
+        -1,
+        &infoIcon,
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(device, oldFont);
+}
+
+void SettingsWindow::drawOwnerItem(const DRAWITEMSTRUCT& item) {
+    switch (item.CtlID) {
+    case kControlEnable:
+    case kControlPageSlide:
+    case kControlOverview:
+    case kControlAutoStart:
+        drawSwitch(item);
+        break;
+    case kControlWindowsSettings:
+    case kControlPreviewPage:
+    case kControlPreviewOverview:
+    case kControlClose:
+        drawButton(item);
+        break;
+    default:
+        break;
     }
 }
+
+void SettingsWindow::drawSwitch(const DRAWITEMSTRUCT& item) {
+    FillRect(item.hDC, &item.rcItem, state_.cardBrush);
+    const auto& settings = runtime_.settings();
+    const auto checked =
+        item.CtlID == kControlEnable
+            ? settings.enabled
+            : item.CtlID == kControlPageSlide
+                ? settings.pageSlide
+                : item.CtlID == kControlOverview
+                    ? settings.windowOverview
+                    : settings.autoStart;
+    const auto enabled = IsWindowEnabled(item.hwndItem) != FALSE;
+    RECT track = item.rcItem;
+    track.left += scale(3);
+    track.right -= scale(3);
+    track.top += scale(2);
+    track.bottom -= scale(2);
+
+    const auto fill = !enabled
+        ? RGB(226, 232, 240)
+        : checked
+            ? kAccent
+            : kSwitchOff;
+    const auto brush = CreateSolidBrush(fill);
+    const auto pen = CreatePen(PS_SOLID, 1, fill);
+    const auto oldBrush = SelectObject(item.hDC, brush);
+    const auto oldPen = SelectObject(item.hDC, pen);
+    RoundRect(
+        item.hDC,
+        track.left,
+        track.top,
+        track.right,
+        track.bottom,
+        track.bottom - track.top,
+        track.bottom - track.top);
+    SelectObject(item.hDC, oldPen);
+    SelectObject(item.hDC, oldBrush);
+    DeleteObject(pen);
+    DeleteObject(brush);
+
+    const auto knobSize = scale(18);
+    const auto knobTop =
+        track.top + (track.bottom - track.top - knobSize) / 2;
+    const auto knobLeft = checked
+        ? track.right - knobSize - scale(4)
+        : track.left + scale(4);
+    const auto shadow = CreateSolidBrush(RGB(203, 213, 225));
+    const auto oldShadow = SelectObject(item.hDC, shadow);
+    const auto noPen = GetStockObject(NULL_PEN);
+    const auto oldPen2 = SelectObject(item.hDC, noPen);
+    Ellipse(
+        item.hDC,
+        knobLeft,
+        knobTop + scale(1),
+        knobLeft + knobSize,
+        knobTop + knobSize + scale(1));
+    SelectObject(item.hDC, oldPen2);
+    SelectObject(item.hDC, oldShadow);
+    DeleteObject(shadow);
+
+    const auto knob = CreateSolidBrush(RGB(255, 255, 255));
+    const auto oldKnob = SelectObject(item.hDC, knob);
+    const auto oldPen3 = SelectObject(item.hDC, noPen);
+    Ellipse(
+        item.hDC,
+        knobLeft,
+        knobTop,
+        knobLeft + knobSize,
+        knobTop + knobSize);
+    SelectObject(item.hDC, oldPen3);
+    SelectObject(item.hDC, oldKnob);
+    DeleteObject(knob);
+}
+
+void SettingsWindow::drawButton(const DRAWITEMSTRUCT& item) {
+    FillRect(
+        item.hDC,
+        &item.rcItem,
+        item.CtlID == kControlWindowsSettings
+            ? state_.cardBrush
+            : state_.backgroundBrush);
+    const auto primary = item.CtlID == kControlClose;
+    const auto pressed = (item.itemState & ODS_SELECTED) != 0;
+    const auto enabled = (item.itemState & ODS_DISABLED) == 0;
+    auto fill = primary ? kAccent : kCardBackground;
+    auto border = primary ? kAccent : kCardBorder;
+    auto text = primary ? RGB(255, 255, 255) : kPrimaryText;
+    if (!enabled) {
+        fill = RGB(241, 245, 249);
+        border = RGB(226, 232, 240);
+        text = RGB(148, 163, 184);
+    } else if (pressed) {
+        fill = primary ? kAccentHover : RGB(241, 245, 249);
+        border = primary ? kAccentHover : RGB(203, 213, 225);
+    }
+
+    const auto brush = CreateSolidBrush(fill);
+    const auto pen = CreatePen(PS_SOLID, 1, border);
+    const auto oldBrush = SelectObject(item.hDC, brush);
+    const auto oldPen = SelectObject(item.hDC, pen);
+    RoundRect(
+        item.hDC,
+        item.rcItem.left,
+        item.rcItem.top,
+        item.rcItem.right,
+        item.rcItem.bottom,
+        scale(8),
+        scale(8));
+    SelectObject(item.hDC, oldPen);
+    SelectObject(item.hDC, oldBrush);
+    DeleteObject(pen);
+    DeleteObject(brush);
+
+    wchar_t label[128]{};
+    GetWindowTextW(item.hwndItem, label, static_cast<int>(std::size(label)));
+    SetBkMode(item.hDC, TRANSPARENT);
+    SetTextColor(item.hDC, text);
+    const auto oldFont = SelectObject(item.hDC, state_.buttonFont);
+    auto textRect = item.rcItem;
+    DrawTextW(
+        item.hDC,
+        label,
+        -1,
+        &textRect,
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(item.hDC, oldFont);
+
+    if ((item.itemState & ODS_FOCUS) != 0) {
+        auto focus = item.rcItem;
+        InflateRect(&focus, -scale(4), -scale(4));
+        DrawFocusRect(item.hDC, &focus);
+    }
+}
+
 
 void SettingsWindow::onCommand(int command) {
     auto& settings = runtime_.mutableSettings();
     switch (command) {
     case kControlEnable:
-        settings.enabled = Button_GetCheck(state_.enableCheckbox) == BST_CHECKED;
+        settings.enabled = !settings.enabled;
         runtime_.applySettings(true);
         break;
     case kControlPageSlide:
-        settings.pageSlide = Button_GetCheck(state_.pageSlideCheckbox) == BST_CHECKED;
+        settings.pageSlide = !settings.pageSlide;
         runtime_.applySettings(true);
         break;
     case kControlOverview:
-        settings.windowOverview = Button_GetCheck(state_.overviewCheckbox) == BST_CHECKED;
+        settings.windowOverview = !settings.windowOverview;
         runtime_.applySettings(true);
         break;
     case kControlAutoStart:
-        settings.autoStart = Button_GetCheck(state_.autoStartCheckbox) == BST_CHECKED;
+        settings.autoStart = !settings.autoStart;
         runtime_.applySettings(true);
         break;
     case kControlWindowsSettings:
@@ -579,11 +1113,83 @@ LRESULT SettingsWindow::handle(
             onCommand(LOWORD(wParam));
         }
         return 0;
+    case WM_PAINT:
+        paint(window);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_DRAWITEM:
+        drawOwnerItem(
+            *reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
+        return TRUE;
     case WM_CTLCOLORSTATIC: {
         const auto device = reinterpret_cast<HDC>(wParam);
-        SetBkColor(device, RGB(250, 251, 253));
-        SetTextColor(device, RGB(35, 39, 46));
-        return reinterpret_cast<LRESULT>(state_.backgroundBrush);
+        const auto control = reinterpret_cast<HWND>(lParam);
+        const auto inCard =
+            control == state_.masterTitle ||
+            control == state_.masterDescription ||
+            control == state_.featuresTitle ||
+            control == state_.pageSlideTitle ||
+            control == state_.pageSlideDescription ||
+            control == state_.overviewTitle ||
+            control == state_.overviewDescription ||
+            control == state_.launchTitle ||
+            control == state_.autoStartTitle ||
+            control == state_.launchDescription ||
+            control == state_.conflictTitle ||
+            control == state_.conflictDescription;
+        const auto inTip = control == state_.tip;
+        const auto background = inTip
+            ? kTipBackground
+            : inCard
+                ? kCardBackground
+                : kWindowBackground;
+        SetBkMode(device, TRANSPARENT);
+        SetBkColor(device, background);
+        const auto muted =
+            control == state_.subtitle ||
+            control == state_.masterDescription ||
+            control == state_.pageSlideDescription ||
+            control == state_.overviewDescription ||
+            control == state_.launchDescription ||
+            control == state_.conflictDescription ||
+            control == state_.tip ||
+            control == state_.footerHint;
+        SetTextColor(
+            device,
+            !IsWindowEnabled(control)
+                ? RGB(148, 163, 184)
+                : muted
+                    ? kSecondaryText
+                    : kPrimaryText);
+        return reinterpret_cast<LRESULT>(
+            inTip
+                ? state_.tipBrush
+                : inCard
+                    ? state_.cardBrush
+                    : state_.backgroundBrush);
+    }
+    case WM_DPICHANGED: {
+        const auto dpi = HIWORD(wParam);
+        if (dpi != 0 && dpi != state_.dpi) {
+            state_.dpi = dpi;
+            createFonts();
+            applyFonts();
+            layoutControls(window);
+            const auto* suggested = reinterpret_cast<const RECT*>(lParam);
+            if (suggested) {
+                SetWindowPos(
+                    window,
+                    nullptr,
+                    suggested->left,
+                    suggested->top,
+                    suggested->right - suggested->left,
+                    suggested->bottom - suggested->top,
+                    SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            InvalidateRect(window, nullptr, TRUE);
+        }
+        return 0;
     }
     case WM_CLOSE:
         ShowWindow(window, SW_HIDE);
