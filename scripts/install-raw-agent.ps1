@@ -25,6 +25,7 @@ $legacyStartupShortcut = Join-Path $startupFolder "PTP Gesture Agent.lnk"
 $settingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PTP 四指手势.lnk"
 $uninstallShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\卸载 PTP 四指手势.lnk"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$startupApprovedRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 Get-Process -Name gesture_agent,gesture_raw_input_agent -ErrorAction SilentlyContinue |
     Stop-Process -Force
@@ -109,6 +110,12 @@ public static class GestureShellRefresh {
 New-Item -Path $runKey -Force | Out-Null
 $runCommand = "`"$targetExe`" --background"
 New-ItemProperty -Path $runKey -Name "PtpGestureAgent" -Value $runCommand -PropertyType String -Force | Out-Null
+Remove-ItemProperty -Path $startupApprovedRunKey -Name "PtpGestureAgent" -ErrorAction SilentlyContinue
+
+$registeredCommand = (Get-ItemProperty -Path $runKey -Name "PtpGestureAgent" -ErrorAction Stop).PtpGestureAgent
+if ($registeredCommand -cne $runCommand) {
+    throw "Failed to register Windows login auto-start."
+}
 
 if (Test-Path -LiteralPath $legacyStartupShortcut) {
     Remove-Item -LiteralPath $legacyStartupShortcut -Force

@@ -15,7 +15,7 @@ struct AgentSettings {
 void saveSettings(const AgentSettings& settings);
 
 [[nodiscard]] bool isAutoStartEnabled();
-void setAutoStartEnabled(bool enabled);
+[[nodiscard]] bool setAutoStartEnabled(bool enabled);
 
 [[nodiscard]] std::wstring currentExecutablePath();
 void openWindowsTouchpadSettings();

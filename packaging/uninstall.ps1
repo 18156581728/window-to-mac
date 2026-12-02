@@ -5,6 +5,7 @@ $startupFolder = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $settingsShortcut = Join-Path $startupFolder "PTP 四指手势.lnk"
 $uninstallShortcut = Join-Path $startupFolder "卸载 PTP 四指手势.lnk"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$startupApprovedRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 Add-Type @"
 using System;
@@ -48,6 +49,7 @@ foreach ($shortcut in @($settingsShortcut, $uninstallShortcut)) {
 }
 
 Remove-ItemProperty -Path $runKey -Name "PtpGestureAgent" -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path $startupApprovedRunKey -Name "PtpGestureAgent" -ErrorAction SilentlyContinue
 
 $shell = New-Object -ComObject WScript.Shell
 $message = if ($remainingProcesses.Count -gt 0) {

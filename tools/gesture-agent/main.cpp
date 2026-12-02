@@ -732,6 +732,7 @@ void Runtime::refreshSettings() {
 void Runtime::applySettings(bool persist) {
     if (persist) {
         gesture::agent::saveSettings(settings_);
+        settings_.autoStart = gesture::agent::isAutoStartEnabled();
     }
     if (!settings_.enabled) {
         hideOverlays();

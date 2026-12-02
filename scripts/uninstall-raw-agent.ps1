@@ -5,6 +5,7 @@ $expectedPrefix = Join-Path $env:LOCALAPPDATA "PtpGestureAgent"
 $legacyStartupShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\PTP Gesture Agent.lnk"
 $settingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PTP 四指手势.lnk"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$startupApprovedRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 Get-Process -Name gesture_agent,gesture_raw_input_agent -ErrorAction SilentlyContinue |
     Stop-Process -Force
@@ -17,6 +18,7 @@ foreach ($shortcut in @($legacyStartupShortcut, $settingsShortcut)) {
 }
 
 Remove-ItemProperty -Path $runKey -Name "PtpGestureAgent" -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path $startupApprovedRunKey -Name "PtpGestureAgent" -ErrorAction SilentlyContinue
 if (-not (Get-ItemProperty -Path $runKey -Name "PtpGestureAgent" -ErrorAction SilentlyContinue)) {
     Write-Host "Removed auto-start registration"
 }
